@@ -166,6 +166,25 @@ bool ReadStringList(const base::DictValue& dict,
   return true;
 }
 
+// The same as ReadStringList, but a field that is not there at all is
+// accepted and leaves the list as it was.
+//
+// A field that is *new* in the configuration has to be optional: a
+// profile written by an older control plane does not carry it, and the
+// core has to serve that profile rather than refuse to start.  A field
+// that is there but is not a list is still an error -- that is a
+// profile that is wrong, not one that is old.
+bool ReadStringListOrDefault(const base::DictValue& dict,
+                              const char* key,
+                              std::vector<std::string>* out,
+                              std::string* error) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    return true;
+  }
+  return ReadStringList(dict, key, out, error);
+}
+
 bool ReadIntList(const base::DictValue& dict,
                  const char* key,
                  std::vector<int>* out,
@@ -825,7 +844,9 @@ bool ParseUserAgentData(const base::DictValue& dict,
          ReadString(dict, "bitness", &out->bitness, error) &&
          ReadString(dict, "model", &out->model, error) &&
          ReadBool(dict, "wow64", &out->wow64, error) &&
-         ReadString(dict, "ua_full_version", &out->ua_full_version, error);
+         ReadString(dict, "ua_full_version", &out->ua_full_version, error) &&
+         ReadStringListOrDefault(dict, "form_factors", &out->form_factors,
+                                  error);
 }
 
 bool ParsePermissions(const base::DictValue& dict,

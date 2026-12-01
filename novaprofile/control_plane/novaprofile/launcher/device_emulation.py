@@ -88,7 +88,13 @@ CONNECT_TIMEOUT = 20.0
 APPLY_TIMEOUT = 20.0
 
 #: How often the watcher looks for targets that appeared, in seconds.
-POLL_INTERVAL = 1.0
+#:
+#: The interval is the window in which a target is un-emulated: a page
+#: that opens in that window sends its first request with the host's
+#: client hints, and a site that reads the two halves of the browser's
+#: description finds them in disagreement.  The window is therefore
+#: kept short.
+POLL_INTERVAL = 0.25
 
 
 def _fetch_json(url: str, timeout: float) -> Any:
@@ -126,6 +132,9 @@ class DeviceEmulator:
         platform: str = "",
         accept_language: str = "vi-VN,vi;q=0.9",
         timeout: float = APPLY_TIMEOUT,
+        user_agent_metadata: dict[str, Any] | None = None,
+        timing_shield: str = "",
+        js_layer: str = "",
     ) -> None:
         self.port = port
         self.width = width
@@ -139,6 +148,26 @@ class DeviceEmulator:
         self.platform = platform
         self.accept_language = accept_language
         self.timeout = timeout
+        #: The client hints the profile declares.
+        #:
+        #: The user agent and the client hints are two descriptions of
+        #: the same browser, and a site that reads both and finds that
+        #: they disagree has found a browser that was assembled rather
+        #: than installed.  The native core serves the client hints from
+        #: the profile's own configuration, but the protocol's override
+        #: is what the *network stack* sends, and without a metadata of
+        #: its own the network stack sends the host's -- a Windows
+        #: platform beside an Android user agent.
+        self.user_agent_metadata = dict(user_agent_metadata or {})
+        #: The script that adds the profile's timing to the parameter
+        #: reads; empty when the profile asks for none.
+        self.timing_shield = timing_shield
+        #: The script that installs the profile's JavaScript layer.
+        #:
+        #: It is registered with the protocol rather than evaluated, so it
+        #: runs in the page's own world at ``document_start``, before the
+        #: page's first script.  It is empty when the layer is not needed.
+        self.js_layer = js_layer
         #: Set once the first target has been emulated.
         self._ready = asyncio.Event()
         #: The number of the emulated targets.
@@ -206,6 +235,16 @@ class DeviceEmulator:
         }
         if self.platform:
             params["platform"] = self.platform
+        if self.user_agent_metadata:
+            # The client hints travel with the user agent.
+            #
+            # The protocol sends the *host's* client hints when the
+            # override carries only a user agent, so a page that reads
+            # the two sides of the same description finds a Windows
+            # platform beside an Android user agent -- which is exactly
+            # what a site looks for when it asks whether the operating
+            # systems agree.
+            params["userAgentMetadata"] = self.user_agent_metadata
         return params
 
     # -- the session ------------------------------------------------------
@@ -256,6 +295,32 @@ class DeviceEmulator:
             await send(
                 "Emulation.setUserAgentOverride",
                 user_agent_params,
+                session=session,
+            )
+
+        # The timing shield.
+        #
+        # The script has to be installed before the document runs, so it
+        # is registered with the protocol rather than evaluated: the
+        # protocol runs it in the page's own world at ``document_start``,
+        # before the page's first script, and it leaves nothing in the
+        # document that a page could find.
+        #
+        # The JavaScript layer goes in the same way, and for the same
+        # reason: it has to be in place before the page's first script
+        # reads a surface it owns.
+        if self.timing_shield or self.js_layer:
+            await send("Page.enable", {}, session=session)
+        if self.timing_shield:
+            await send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                {"source": self.timing_shield},
+                session=session,
+            )
+        if self.js_layer:
+            await send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                {"source": self.js_layer},
                 session=session,
             )
 
@@ -433,6 +498,9 @@ async def apply_to_browser(
     accept_language: str = "vi-VN,vi;q=0.9",
     attempts: int = 20,
     delay: float = 0.5,
+    user_agent_metadata: dict[str, Any] | None = None,
+    timing_shield: str = "",
+    js_layer: str = "",
 ) -> int:
     """Apply the emulation, waiting for the browser to be ready.
 
@@ -460,6 +528,9 @@ async def apply_to_browser(
             screen_height=screen_height,
             platform=platform,
             accept_language=accept_language,
+            user_agent_metadata=user_agent_metadata,
+            timing_shield=timing_shield,
+            js_layer=js_layer,
         )
         try:
             count = await emulator.apply()

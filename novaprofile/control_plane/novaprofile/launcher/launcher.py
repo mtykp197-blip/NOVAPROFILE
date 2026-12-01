@@ -232,6 +232,25 @@ def _getattr_path(obj: Any, path: str) -> Any:
     return current
 
 
+def _locales_of(accept_language: str) -> list[str]:
+    """Return the bare locales of an ``Accept-Language`` header value.
+
+    Chromium builds the header itself: the switch carries locales, and
+    the browser writes them with a quality ladder of its own.  The
+    quality is therefore stripped here before the value goes back to
+    the browser, because a locale that still carries one is not a
+    locale to the browser's parser and it answers with a quality of
+    its own on top of it.
+    """
+
+    locales: list[str] = []
+    for part in accept_language.split(","):
+        name = part.split(";")[0].strip()
+        if name:
+            locales.append(name)
+    return locales
+
+
 def _webrtc_ip_policy(
     mode: str,
     *,
@@ -243,26 +262,51 @@ def _webrtc_ip_policy(
     The WebRTC mode is the primary signal; ``block_non_proxied_udp`` and the
     ICE transport policy refine it.  The *strictest* applicable policy wins so
     that the emitted switch never leaks the real local address.
+
+    The values are the ones Chromium accepts, and only those:
+    ``default``, ``default_public_interface_only``,
+    ``default_public_and_private_interfaces`` and
+    ``disable_non_proxied_udp``.  Chromium ignores a value it does not
+    know, and it then falls back to ``default`` -- which exposes the
+    real local address.  So an unknown mode must never reach the switch;
+    it is resolved to the strictest value instead.
     """
 
-    if mode == "disabled":
-        return "disable_non_proxied_udp"
+    # The value the browser is told to use when the profile has no proxy
+    # and therefore has no reason to hide anything.
     if mode == "real":
         return "default"
+
+    # The WebRTC stack is off altogether.
+    if mode == "disabled":
+        return "disable_non_proxied_udp"
+
+    # Only the public interface is offered, and the local ones are
+    # hidden behind an mDNS name.
     if mode in {"altered", "default_public_interface_only"}:
         return "default_public_interface_only"
+
     # A profile without a proxy has to behave like an ordinary handset:
     # the candidates must be reachable, otherwise the absence of a usable
     # RTCPeerConnection is a louder bot signal than any address leak.
     if mode == "direct":
         return "default"
-    # "proxy_only" and anything unknown fall back to the proxy-only policy.
-    if ice_transport_policy == "relay":
-        return "relay"
-    if block_non_proxied_udp:
-        return "proxy_only"
-    return "default"
 
+    # "proxy_only" and anything unknown.
+    #
+    # A relay-only ICE transport cannot be asked for through this
+    # switch: the switch decides which *addresses* the browser may
+    # offer, and "disable_non_proxied_udp" is what stops the browser
+    # from offering an address it reached without the proxy.  The
+    # relay-only transport is a separate setting, and it is applied
+    # there.
+    #
+    # The strictest value wins: when the profile says the non-proxied
+    # UDP must be blocked -- or when the transport is relay-only, which
+    # cannot work without it -- the switch says so.
+    if block_non_proxied_udp or ice_transport_policy == "relay":
+        return "disable_non_proxied_udp"
+    return "default"
 
 @dataclass
 class LaunchedBrowser:
@@ -422,6 +466,60 @@ class BrowserLauncher:
             ),
         )
 
+    # -- the version the core serves ----------------------------------------
+
+    def _align_to_core(self, config: Any) -> Any:
+        """Return ``config`` with the version of the core that will serve it.
+
+        The core is chosen by the profile's declared version, and a
+        fallback -- a machine with one core and a hundred profiles --
+        means the core and the profile disagree.  The disagreement is
+        resolved in favour of the core: the core is what actually runs,
+        and a profile that claims a version the running browser does
+        not have is caught by every site that reads the user agent
+        beside the client hints.
+
+        The alignment is skipped when the profile is not a model that
+        can be copied, so that a stand-in used in a test is left
+        alone.
+        """
+
+        selection = self.select_core(config)
+        if selection is None:
+            return config
+
+        core = selection.core
+        major = int(getattr(core, "major", 0) or 0)
+        if not major:
+            return config
+
+        version = getattr(config, "browser_version", None)
+        declared = int(getattr(version, "major", 0) or 0)
+        if declared == major:
+            return config
+
+        from ..core.version_alignment import align_version_to_core
+
+        try:
+            aligned_config, aligned = align_version_to_core(
+                config,
+                core_major=major,
+                core_full_version=str(getattr(core, "version", "") or ""),
+            )
+        except Exception:  # noqa: BLE001 - a failed alignment is not fatal
+            return config
+
+        if not aligned.changed:
+            return config
+
+        _log_launcher(
+            "[nova-launcher] version aligned: %s -> %s (core %s)",
+            aligned.previous_major,
+            aligned.major,
+            getattr(core, "version", "") or major,
+        )
+        return aligned_config
+
     # -- discovery ---------------------------------------------------------
 
     @staticmethod
@@ -556,13 +654,54 @@ class BrowserLauncher:
         language = _getattr_path(config, "navigator.language")
         if language:
             args.append(f"--lang={language}")
+        # The browser rewrites the ``Accept-Language`` header itself: it
+        # parses the switch as a list of locales and builds the header
+        # with its own quality ladder.  A value that already carries a
+        # quality is not a locale, so the browser treats it as one and
+        # writes a quality of its own on top of it -- ``vi;q=0.9;q=0.9``
+        # -- which no browser ever sends.  The switch therefore gets the
+        # bare locales, and the header the site reads is the one the
+        # browser builds from them.
+        #
+        # The header the profile carries is the same ladder the browser
+        # builds, so the two agree without either having to guess.
         accept_language = _getattr_path(config, "http_headers.accept_language")
         if accept_language:
-            args.append(f"--accept-lang={accept_language}")
+            locales = _locales_of(accept_language)
+            if locales:
+                args.append(f"--accept-lang={','.join(locales)}")
 
         client_hints = _getattr_path(config, "http_headers.sec_ch_ua")
         if client_hints:
             args.append(f"--client-hints={client_hints}")
+
+        # The client hints, one switch each.
+        #
+        # A browser describes itself twice: once in the user agent and
+        # once in the client hints.  The two are the same description,
+        # and a site that reads both and finds that they disagree knows
+        # that the browser was assembled rather than installed.
+        #
+        # The switches are here rather than only in the protocol's
+        # override because the network stack reads them from the command
+        # line: the protocol's override is applied after the browser is
+        # up, and the *first* request a page makes -- the one that
+        # carries the document itself -- is already on the wire by then.
+        # A request that leaves with the host's hints beside the
+        # profile's user agent is the disagreement a site looks for.
+        for switch, field in (
+            ("--sec-ch-ua", "sec_ch_ua"),
+            ("--sec-ch-ua-mobile", "sec_ch_ua_mobile"),
+            ("--sec-ch-ua-platform", "sec_ch_ua_platform"),
+            ("--sec-ch-ua-platform-version", "sec_ch_ua_platform_version"),
+            ("--sec-ch-ua-arch", "sec_ch_ua_arch"),
+            ("--sec-ch-ua-bitness", "sec_ch_ua_bitness"),
+            ("--sec-ch-ua-model", "sec_ch_ua_model"),
+            ("--sec-ch-ua-full-version-list", "sec_ch_ua_full_version_list"),
+        ):
+            value = _getattr_path(config, f"http_headers.{field}")
+            if value:
+                args.append(f"{switch}={value}")
 
         # -- touch ----------------------------------------------------------
         # A profile that claims to be an Android handset has to *behave*
@@ -637,7 +776,13 @@ class BrowserLauncher:
         proxy_protocol = str(_getattr_path(config, "proxy.protocol") or "direct")
         proxy_host = str(_getattr_path(config, "proxy.host") or "")
         proxy_port = int(_getattr_path(config, "proxy.port") or 0)
-        if proxy_enabled and proxy_host and proxy_port and proxy_protocol != "direct":
+        # Whether a proxy is in front.  Several flags below mean something
+        # different with a proxy in front, so the question is asked once
+        # here.
+        proxied = bool(
+            proxy_enabled and proxy_host and proxy_port and proxy_protocol != "direct"
+        )
+        if proxied:
             scheme = "http" if proxy_protocol in {"http", "https"} else proxy_protocol
 
             # A proxy that asks for a name and a password cannot be
@@ -670,25 +815,71 @@ class BrowserLauncher:
                 args.append(f"--proxy-server={scheme}://{proxy_host}:{proxy_port}")
 
         # -- DNS ------------------------------------------------------------
+        #
+        # The host resolver rules are only emitted when the profile has no
+        # proxy.  With a proxy in front, the rule "MAP * ~NOTFOUND" is
+        # what breaks the connection: Chromium resolves a hostname through
+        # the host resolver to decide whether it matches the bypass list,
+        # and a name that cannot be resolved is treated as "no proxy for
+        # this one" -- the request then goes out directly, or the browser
+        # gives up with ``ERR_PROXY_CONNECTION_FAILED``.
+        #
+        # The rule is also not needed to keep the name out of the host's
+        # resolver.  With an HTTP proxy the browser sends the *hostname* in
+        # the CONNECT line and never resolves it itself, so the exit
+        # network's resolver answers it and the host's resolver is not
+        # asked.  The leak that the rule was written for is closed by the
+        # proxy, not by the rule.
         dns_mode = str(_getattr_path(config, "dns.mode") or "system")
         dns_servers = _getattr_path(config, "dns.servers") or []
         prevent_dns_leak = bool(_getattr_path(config, "dns.prevent_dns_leak"))
-        host_resolver_rules = self._host_resolver_rules(dns_mode, dns_servers, prevent_dns_leak)
-        if host_resolver_rules:
-            args.append(f"--host-resolver-rules={host_resolver_rules}")
+        if not proxied:
+            host_resolver_rules = self._host_resolver_rules(
+                dns_mode, dns_servers, prevent_dns_leak
+            )
+            if host_resolver_rules:
+                args.append(f"--host-resolver-rules={host_resolver_rules}")
+
+        # Secure DNS is a resolver of its own, and it talks to the network
+        # in a way the proxy does not necessarily see.  With a proxy in
+        # front it is turned off, so that the only resolver in play is the
+        # one at the exit.  The feature name is added to the list that is
+        # emitted further down: Chromium honours the *last*
+        # ``--disable-features`` it is given, so a second one would throw
+        # the first list away.
+        if proxied:
+            args.append("--dns-over-https-mode=off")
+            args.append("--dns-over-https-templates=")
 
         # -- WebRTC ---------------------------------------------------------
-        # Exactly ONE --force-webrtc-ip-handling-policy may be emitted: Chrome
-        # honours the last occurrence, so emitting several would silently
-        # override the configured mode.
+        # The IP handling policy has to be given to Chromium twice.
+        #
+        # Chromium keeps two copies of the policy, and they are set by two
+        # different switches: ``--force-webrtc-ip-handling-policy`` sets
+        # the network layer's copy (``network::WebRTCIPHandlingPolicy``)
+        # and ``--webrtc-ip-handling-policy`` sets the renderer's copy
+        # (``blink::WebRTCIPHandlingPolicy``).  The renderer is the one
+        # that decides which candidates reach the page, so setting only
+        # the network layer's copy leaves the browser offering the host's
+        # own address -- and a page that reads the ICE candidates sees it.
+        #
+        # Both copies have to carry the same value: Chromium honours the
+        # last occurrence of a switch, so exactly one of each is emitted.
         webrtc_mode = str(_getattr_path(config, "webrtc.mode") or "default_public_interface_only")
         disable_features = list(BASE_DISABLE_FEATURES)
+        if proxied and "AsyncDns" not in disable_features:
+            # Secure DNS would be a resolver of its own, and it would talk
+            # to the network in a way the proxy does not necessarily see.
+            # With a proxy in front it is turned off, so that the only
+            # resolver in play is the one at the exit.
+            disable_features.append("AsyncDns")
         ip_policy = _webrtc_ip_policy(
             webrtc_mode,
             block_non_proxied_udp=bool(_getattr_path(config, "webrtc.block_non_proxied_udp")),
             ice_transport_policy=str(_getattr_path(config, "webrtc.ice_transport_policy") or "all"),
         )
         args.append(f"--force-webrtc-ip-handling-policy={ip_policy}")
+        args.append(f"--webrtc-ip-handling-policy={ip_policy}")
         if (
             not bool(_getattr_path(config, "webrtc.mdns_enabled"))
             and "WebRtcHideLocalIpsWithMdns" not in disable_features
@@ -700,6 +891,18 @@ class BrowserLauncher:
         guard = self._leak_guard
         args.extend(build_leak_guard_flags(guard))
         disable_features, enable_features = merge_feature_lists(disable_features, [], guard)
+        # The client hints are read from the switches, and the switches
+        # are read only when the feature that owns them is on.
+        #
+        # The feature is on by default in a current Chromium, but the
+        # switches that carry the hints are not read at all without it
+        # when the browser's own user agent has been replaced -- which
+        # is exactly the case here.  The feature is therefore asked for
+        # by name, so the two halves of the browser's description agree
+        # from the very first request, before anything has had a chance
+        # to intervene.
+        if "UserAgentClientHint" not in enable_features:
+            enable_features = [*enable_features, "UserAgentClientHint"]
         if enable_features:
             args.append(f"--enable-features={','.join(enable_features)}")
 
@@ -802,17 +1005,38 @@ class BrowserLauncher:
     def _host_resolver_rules(
         dns_mode: str, dns_servers: Sequence[str], prevent_dns_leak: bool
     ) -> str:
-        """Build the ``--host-resolver-rules`` value for the DNS mode."""
+        """Build the ``--host-resolver-rules`` value for the DNS mode.
 
-        if not dns_servers:
-            return ""
+        The rule that matters is ``MAP * ~NOTFOUND``: it tells Chromium
+        that *nothing* may be resolved locally, so every hostname goes to
+        the proxy and the exit network's resolver answers it.  Without
+        the rule the browser resolves names through the host's resolver,
+        and the host's resolver's address is a leak -- a site that asks
+        the browser to resolve a name it made up sees the answer come
+        from the local network.
+
+        The rule is emitted whenever the mode says "resolve through the
+        proxy", *whether or not* a list of servers was given.  A
+        profile that names no server is not a profile that wants the
+        host's resolver: the mode is what says where the resolution is
+        to happen, and an empty list only means the proxy's own
+        resolver is to be used.
+        """
+
         rules: list[str] = []
         if dns_mode in {"proxy_remote", "custom_udp", "doh", "dot"}:
             # Resolve everything through the proxy so that the DNS server of
             # the exit network is used -- never the local one.
             rules.append("MAP * ~NOTFOUND")
-        else:
+        elif dns_mode == "system":
+            # The host's resolver is wanted.  Nothing is forced.
             return ""
+        else:
+            # A mode the launcher does not know must not fall through to
+            # the host's resolver by accident, so it is treated as the
+            # strictest one.
+            rules.append("MAP * ~NOTFOUND")
+
         if prevent_dns_leak:
             rules.append("EXCLUDE localhost")
         return ", ".join(rules)
@@ -907,6 +1131,18 @@ class BrowserLauncher:
         user_data_dir = self._isolation.create(profile_id)
         # A previous crash may have left the singleton locks behind.
         ProfileIsolation.cleanup_lock_files(user_data_dir)
+
+        # The profile's version has to be the version of the core that
+        # is about to run it.  The core is chosen by the profile's
+        # declared version, and a machine with one core serves every
+        # profile -- so the profile follows the core, never the other
+        # way round.  The alignment happens before the core config is
+        # written and before the command line is built, because both
+        # carry the version: a profile that claims 138 while Chromium
+        # 160 runs says one thing in its user agent and another in its
+        # brand list, and a site that reads both learns that the
+        # profile was assembled.
+        config = self._align_to_core(config)
 
         config_path = self.write_core_config(config, user_data_dir)
 
@@ -1058,9 +1294,88 @@ class BrowserLauncher:
         user_agent = str(_getattr_path(config, "navigator.user_agent") or "")
         platform = str(_getattr_path(config, "navigator.platform") or "")
         max_touch_points = int(_getattr_path(config, "navigator.max_touch_points") or 10)
+        # The ``Accept-Language`` the emulation carries has to be the
+        # header the profile declares, and the profile declares it in
+        # one place: ``http_headers.accept_language``.
+        #
+        # It used to be read from ``navigator.accept_language``, which
+        # is not a field the profile has, so the value fell back to a
+        # hard-coded ``vi-VN,vi;q=0.9`` and the browser wrote it into
+        # the header *on top of* its own quality -- ``vi;q=0.9;q=0.9``
+        # -- which no browser sends and which any site reading the
+        # header beside ``navigator.languages`` catches at once.
+        #
+        # The value goes to the browser as bare locales.  The browser
+        # builds the header itself and writes a quality of its own, so
+        # a value that already carries one is answered with two.
         accept_language = str(
-            _getattr_path(config, "navigator.accept_language") or "vi-VN,vi;q=0.9"
+            _getattr_path(config, "http_headers.accept_language") or ""
         )
+        locales = _locales_of(accept_language)
+        if not locales:
+            locales = [
+                str(item)
+                for item in (_getattr_path(config, "navigator.languages") or [])
+            ]
+        accept_language = ",".join(locales)
+
+        # The client hints.
+        #
+        # The native core serves them to the page, but the *network
+        # stack* sends its own, and the network stack is the one the
+        # protocol drives.  An override that carries only a user agent
+        # leaves the headers at the host's values -- a Windows platform
+        # beside an Android user agent -- and a site that reads the two
+        # sides of the same description finds them in disagreement.
+        #
+        # The metadata is built from the profile's own client hints, and
+        # the browser version is the one the launcher aligned the
+        # profile to, so the brand list and the user agent name the same
+        # build.
+        from .client_hints import build_user_agent_metadata
+
+        browser_version = str(
+            _getattr_path(config, "browser_version.full_version") or ""
+        )
+        user_agent_metadata = build_user_agent_metadata(
+            _getattr_path(config, "user_agent_data"),
+            browser_version=browser_version,
+        )
+
+        # The timing shield.
+        #
+        # The native core owns the WebGL surface when the profile names
+        # a GPU, and the JavaScript layer stands down on it entirely --
+        # which leaves the parameter reads at the speed of a software
+        # rasteriser's cache.  A page that reads the same parameter in
+        # a loop measures that speed, and a speed no graphics card
+        # could produce is what gives the answer away.
+        from .timing_shield import timing_shield_source
+
+        timing_shield = timing_shield_source(
+            float(_getattr_path(config, "webgl.timing.get_parameter_delay_ms") or 0.0)
+        )
+
+        # The JavaScript layer.
+        #
+        # The native core reaches the navigator, the panel, the client
+        # hints, the canvas and the WebGL identity strings from inside
+        # the browser process, where a page cannot tell that anything was
+        # done.  The rest -- the speech voices, the plugins, the
+        # battery, the gamepads, the motion sensors -- needs a script in
+        # the page, and the script has to be there before the page's
+        # first script reads them.
+        #
+        # The layer used to be run by the core itself, from a Blink hook
+        # that was never written, so it never ran.  A profile that
+        # claims to be an Android handset and reports no speech voices
+        # fails BrowserScan's operating-system check and loses five
+        # points on the score.
+        js_layer = ""
+        if self._js_runtime_enabled:
+            from ..js_runtime.protocol_layer import layer_source
+
+            js_layer = layer_source(config)
 
         # The control plane serves its API from an event loop, and a
         # running loop cannot be started again.  The watcher therefore
@@ -1084,6 +1399,9 @@ class BrowserLauncher:
                 screen_height=height,
                 platform=platform,
                 accept_language=accept_language,
+                user_agent_metadata=user_agent_metadata,
+                timing_shield=timing_shield,
+                js_layer=js_layer,
             )
             launched.emulation_emulator = emulator
 

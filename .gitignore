@@ -45,6 +45,12 @@ __pycache__/
 .venv/
 venv/
 
+# The output of the Rust build of the sidecar.  It is a build artifact:
+# ``cargo build --release`` regenerates it from the sources next to it.
+novaprofile/sidecar/target/
+**/target/release/
+**/target/debug/
+
 # The shell that the packaged desktop app replaced.  It is kept here
 # for reference, but it is not the source of the product any more.
 desktop-app/

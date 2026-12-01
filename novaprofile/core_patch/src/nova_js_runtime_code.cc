@@ -21,13 +21,91 @@ namespace {
 // every document.
 const char kJsRuntimeCode[] = R"NOVAJS(
 
-(function (__novaNativeSurfaces__, __novaPayload__) {
+(function () {
   'use strict';
-  if (window.__NOVA_RUNTIME__) { return; }
+
+  // -- the marker --------------------------------------------------------
+  //
+  // The layer has to know whether it has already run in this document.
+  // The marker used to be a property of the window, and a property of
+  // the window that does not exist otherwise is a fingerprint of its
+  // own: ``Object.getOwnPropertyNames(window)`` finds it, whatever the
+  // descriptor's attributes are.
+  //
+  // So the marker lives on a *symbol*.  A symbol key does not appear in
+  // ``Object.getOwnPropertyNames`` and does not appear in
+  // ``Object.keys``; only ``Object.getOwnPropertySymbols`` finds it, and
+  // a script that walks the window's symbols is looking for something
+  // far more specific than a fingerprint.
+  //
+  // The symbol itself is remembered in a closure, so the layer does not
+  // publish it either.  The property is removed when the layer has
+  // finished, so by the time the page's first script runs there is
+  // nothing left on the window at all.
+  var __NOVA_MARKER__ = (typeof Symbol === 'function')
+      ? Symbol('nova.runtime')
+      : '__nova_runtime__';
   var __NOVA_RUNTIME__ = true;
-  Object.defineProperty(window, '__NOVA_RUNTIME__', {
-    value: true, enumerable: false, writable: false, configurable: false
-  });
+
+  // The check comes first: a layer that has already run in this
+  // document must not run again, or it would patch the values the first
+  // run patched a second time.
+  if (window[__NOVA_MARKER__]) {
+    return;
+  }
+  try {
+    Object.defineProperty(window, __NOVA_MARKER__, {
+      value: true, enumerable: false, writable: false, configurable: true
+    });
+  } catch (e) { /* the marker is a convenience, not a requirement */ }
+
+  // -- the native core's own guard ----------------------------------------
+  //
+  // The native core compiles a copy of this layer into the browser and
+  // runs it from a Blink hook, and that copy guards itself with a
+  // *named* window property: it returns at once when
+  // ``window.__NOVA_RUNTIME__`` is already true.
+  //
+  // Two copies of the layer in one document are a problem, and the
+  // order decides which one the page sees.  The native core's copy runs
+  // from the document's creation; the copy the control plane registers
+  // over the protocol runs at ``document_start``, which is *earlier*.
+  // So the control plane's copy runs first and the native core's copy
+  // runs second, and the native core's copy is the one that wins.
+  //
+  // That matters because the two copies are not the same.  The native
+  // core's copy is the one that was compiled into the binary, and it
+  // builds the speech voices as plain objects -- objects whose
+  // prototype is ``Object.prototype`` and whose five attributes are own
+  // properties.  A real Android handset reports voices that are
+  // instances of ``SpeechSynthesisVoice`` with the attributes on the
+  // interface prototype, and a script that asks the voice what it is
+  // finds the difference at once.
+  //
+  // So the control plane's copy claims the guard *before* the native
+  // core's copy looks at it.  The native core's copy returns at the
+  // first line, and the voice list the control plane's copy installed
+  // is the one that stays.
+  //
+  // The property is made configurable so that it can be taken off
+  // again: a named property on the window is a fingerprint of its own,
+  // and the copy that set it -- the native core's -- makes it
+  // *non-configurable*, so that nothing can remove it.  The copy that
+  // sets it here makes it configurable, and takes it off once the
+  // native core's copy has had its turn.
+  try {
+    Object.defineProperty(window, '__NOVA_RUNTIME__', {
+      value: true, enumerable: false, writable: false, configurable: true
+    });
+  } catch (e) { /* the property cannot be claimed */ }
+  try {
+    // The native core's copy also sets ``__NOVA_READY__`` when it is
+    // finished.  It is a named window property as well, so the same
+    // treatment applies: it is claimed here, and taken off afterwards.
+    Object.defineProperty(window, '__NOVA_READY__', {
+      value: true, enumerable: false, writable: true, configurable: true
+    });
+  } catch (e) { /* the property cannot be claimed */ }
 
   // -- the native marker ------------------------------------------------
   // The native core publishes the list of surfaces it owns.  Where it
@@ -45,26 +123,52 @@ const char kJsRuntimeCode[] = R"NOVAJS(
   // owns, and only on those.  A surface the native core does not reach
   // is still the layer's job.
   //
-  // The list arrives as an argument to this function, not as a property
-  // on the window.  A property would be a marker in its own right: a
-  // script that enumerates the window's own properties would find it,
-  // and a browser that carries a profile's fingerprint must not carry a
-  // name that says it does.  An argument never reaches the page.
-  var nativeSurfaces = __novaNativeSurfaces__;
+  // The list is bound as a local variable of the wrapper the native core
+  // opens around this code, and it is *not* published on the window: a
+  // window property that does not exist otherwise is a marker of its
+  // own.  So the local is read first, and the window only afterwards --
+  // a browser that was not patched at all has no wrapper, and there the
+  // window is the only place the list could be.
+  //
+  // Reading only the window would leave the layer with no list on a
+  // native core: the layer would stand down on nothing, and would
+  // override every surface the native core had already taken care of.
+  // The page would then see the native value with the layer's value on
+  // top of it, which is a value that belongs to neither the profile nor
+  // the host.
+  var nativeSurfaces = (typeof __NOVA_NATIVE_SURFACES__ !== 'undefined')
+      ? __NOVA_NATIVE_SURFACES__
+      : window.__NOVA_NATIVE_SURFACES__;
   if (nativeSurfaces && !nativeSurfaces.length) { nativeSurfaces = null; }
   function nativeOwns(surface) {
     if (!nativeSurfaces) { return false; }
     return nativeSurfaces.indexOf(surface) !== -1;
   }
 
-  // The payload arrives as an argument to this function, so that it never
-  // becomes a property of the window.  A payload on the window would be
-  // a fingerprint of its own: it carries the profile's salts, the
-  // device identifiers and the font list, and a script that enumerates
-  // the window's own properties -- or reads one of them -- would get
-  // the whole thing.
-  var P = __novaPayload__;
+  // The payload.
+  //
+  // There are two ways the layer is handed the profile's values, and
+  // the layer has to accept both.
+  //
+  // The native core compiles the code into the browser and hands the
+  // payload over as the argument of the wrapper it opens around the
+  // code.  That argument is a local variable of the wrapper, and it
+  // never becomes a property of the window: a payload on the window
+  // would be a fingerprint of its own, because it carries the salts,
+  // the device identifiers and the font list.
+  //
+  // The JavaScript layer, used on a browser that was not patched, is
+  // handed the payload as a property of the window instead, because
+  // there is no wrapper to pass an argument through.
+  //
+  // The layer reads the local first and the window second.  Reading
+  // only the window would leave the layer with no payload at all on a
+  // native core: every override it makes would be skipped, and the
+  // page would see the browser's own values.
+  var P = (typeof __NOVA_PAYLOAD__ !== 'undefined') ? __NOVA_PAYLOAD__
+        : window.__NOVA_PROFILE__;
   if (!P) { return; }
+
   // The source text a native function reports.
   //
   // A stock Blink accessor names itself in the text it reports:
@@ -472,6 +576,19 @@ const char kJsRuntimeCode[] = R"NOVAJS(
   // -- the client hints ----------------------------------------------------
   if (typeof navigator !== 'undefined' && 'userAgentData' in navigator && P.user_agent_data && !nativeOwns('user_agent_data')) {
     var uad = P.user_agent_data;
+
+    // The platform version is the *full* version of the operating
+    // system -- "16.0.0", not "16".  The network stack fills the patch
+    // level in when it builds the headers, and the page has to read
+    // the same string: a site that compares the platform version of
+    // the client hints against the platform version the headers
+    // carried finds the two halves of the same description disagreeing.
+    var platformVersion = uad.platform_version;
+    if (typeof platformVersion === 'string' && platformVersion &&
+        platformVersion.indexOf('.') === -1) {
+      platformVersion = platformVersion + '.0.0';
+    }
+
     var uadValues = {
       brands: uad.brands,
       // The payload carries the version list under the name the
@@ -479,7 +596,7 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       fullVersionList: uad.fullVersionList,
       mobile: uad.mobile,
       platform: uad.platform,
-      platformVersion: uad.platform_version,
+      platformVersion: platformVersion,
       architecture: uad.architecture,
       bitness: uad.bitness,
       model: uad.model,
@@ -506,17 +623,51 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     try {
       var nativeGetHighEntropy = navigator.userAgentData.getHighEntropyValues;
       if (typeof nativeGetHighEntropy === 'function') {
+        // The *form factor* is the one high entropy value the profile
+        // does not have to carry: the browser works it out from the
+        // device it runs on, and a desktop Chromium answers with an
+        // empty list -- because a desktop has no form factor to
+        // report.  A profile that claims to be a handset and answers
+        // with an empty list is a profile whose two halves disagree:
+        // the user agent says Android and the hint says nothing.
+        //
+        // The answer is therefore worked out from the profile's own
+        // mobile flag: a handset reports "Mobile", a desktop reports
+        // "Desktop", and a large screen reports "Tablet" -- which is
+        // what Chrome reports for a device that has a touch screen
+        // and a screen big enough to be one.
+        var formFactors = null;
+        try {
+          if (uad.mobile === true) {
+            var w = Number(P.screen && P.screen.width) || 0;
+            var h = Number(P.screen && P.screen.height) || 0;
+            var shortSide = Math.min(w, h);
+            // Chrome calls a device a tablet when it has a touch
+            // screen and its shortest side is at least 600 CSS
+            // pixels -- the same rule the layout uses.
+            var touch = Number(P.navigator && P.navigator.maxTouchPoints) || 0;
+            formFactors = (touch > 0 && shortSide >= 600)
+              ? ['Tablet']
+              : ['Mobile'];
+          } else {
+            formFactors = ['Desktop'];
+          }
+        } catch (e2) {
+          formFactors = uad.mobile === true ? ['Mobile'] : ['Desktop'];
+        }
+
         var highValues = {
           brands: uad.brands,
           fullVersionList: uad.fullVersionList,
           mobile: uad.mobile,
           platform: uad.platform,
-          platformVersion: uad.platform_version,
+          platformVersion: platformVersion,
           architecture: uad.architecture,
           bitness: uad.bitness,
           model: uad.model,
           wow64: uad.wow64,
-          uaFullVersion: uad.uaFullVersion
+          uaFullVersion: uad.uaFullVersion,
+          formFactors: formFactors
         };
         navigator.userAgentData.getHighEntropyValues = hide(function (hints) {
           return nativeGetHighEntropy.call(this, hints).then(function (answer) {
@@ -712,13 +863,7 @@ const char kJsRuntimeCode[] = R"NOVAJS(
   }
 
   // -- the network information ------------------------------------------------
-  // The network information is *not* a native surface.  The native core
-  // patches the storage estimate, which is a different thing: the
-  // estimate is a number the quota manager computes, and the network
-  // information is a set of attributes on ``navigator.connection``.
-  // The native core does not reach the latter, so this half stays with
-  // the JavaScript layer.
-  if (typeof navigator !== 'undefined' && navigator.connection && P.storage_network) {
+  if (typeof navigator !== 'undefined' && navigator.connection && P.storage_network && !nativeOwns('storage')) {
     var sn = P.storage_network;
     var connectionValues = {
       effectiveType: sn.effective_type,
@@ -797,45 +942,123 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     var targets = cv.targets || [];
     var strength = cv.noise_strength || 0;
 
-    // A deterministic per-profile byte stream.  The same drawing has to
-    // produce the same bytes on every call -- that is what makes the
-    // canvas stable across a session -- and a different stream for every
-    // profile -- that is what makes it unique.
-    function makeNoise(seed) {
-      var state = 0;
-      for (var i = 0; i < seed.length; i++) {
-        state = (state * 31 + seed.charCodeAt(i)) >>> 0;
-      }
-      if (state === 0) { state = 0x9e3779b9; }
-      return function () {
-        state ^= state << 13; state >>>= 0;
-        state ^= state >>> 17;
-        state ^= state << 5; state >>>= 0;
-        return state;
-      };
-    }
-    var next = makeNoise(cv.salt || 'nova');
+    // The noise of the canvas.
+    //
+    // The noise is a function of *where* a byte sits in the canvas and
+    // of the profile's salt, and of nothing else.  That is what makes
+    // the canvas stable: the same drawing produces the same bytes on
+    // every call, and the same bytes whether the page reads them with
+    // ``getImageData`` or asks for an encoded PNG.  A site that
+    // reads the canvas two different ways and gets two different
+    // pictures learns that the canvas is being rewritten, which is
+    // exactly the thing this is here to prevent.
+    //
+    // It is also what makes two profiles differ.  The salt is the
+    // profile's own, so the same drawing lands on different bytes in
+    // different profiles, and a site that collects the drawing from
+    // two visitors sees two people.
+    var salt = cv.salt || 'nova';
 
-    function perturb(data) {
+    // The hash of the salt, so that the per-pixel work starts from a
+    // value that differs between profiles.
+    var saltState = 0;
+    for (var si = 0; si < salt.length; si++) {
+      saltState = (saltState * 31 + salt.charCodeAt(si)) >>> 0;
+    }
+    if (saltState === 0) { saltState = 0x9e3779b9; }
+
+    // The noise of one byte at an absolute position.
+    function noiseAt(x, y, channel) {
+      var h = saltState;
+      h = (h ^ (x * 0x1f1f1f1f)) >>> 0;
+      h = Math.imul(h, 0x85ebca6b) >>> 0;
+      h = (h ^ (y * 0x27d4eb2f)) >>> 0;
+      h = Math.imul(h, 0xc2b2ae35) >>> 0;
+      h = (h ^ (channel * 0x165667b1)) >>> 0;
+      h = Math.imul(h, 0x27d4eb2f) >>> 0;
+      h ^= h >>> 15;
+      h = Math.imul(h, 0x85ebca6b) >>> 0;
+      h ^= h >>> 13;
+      return (h >>> 0) % 1000;
+    }
+
+    // The noise of a block of pixels, placed at an absolute position.
+    //
+    // The width of the block is needed to work out where a byte sits:
+    // the pixels of a canvas are stored row by row, so the column of a
+    // byte is its index within the row.
+    function perturb(data, originX, originY, width) {
       if (!strength || !data || !data.length) { return data; }
-      // The buffer is perturbed *in place*.  It cannot be replaced:
-      // ``ImageData.data`` is a read-only attribute in Blink, and an
-      // assignment to it throws -- which takes the whole readback with
-      // it, and the page is left with a surface that answers nothing at
-      // all.
-      for (var i = 0; i < data.length; i++) {
-        var r = next() % 1000;
-        var delta = ((r / 1000) - 0.5) * 2 * strength;
-        data[i] = data[i] + delta;
+      var ox = originX || 0;
+      var oy = originY || 0;
+      var w = width || (data.length / 4);
+      var out = new Uint8ClampedArray(data.length);
+      for (var i = 0; i < data.length; i += 4) {
+        var index = i / 4;
+        var x = ox + (index % w);
+        var y = oy + Math.floor(index / w);
+        for (var c = 0; c < 4; c++) {
+          var r = noiseAt(x, y, c);
+          var delta = ((r / 1000) - 0.5) * 2 * strength;
+          out[i + c] = data[i + c] + delta;
+        }
       }
-      return data;
+      return out;
+    }
+
+    // A copy of a canvas that carries the noise.
+    //
+    // The copy is what gets encoded, so the picture the page receives
+    // is the profile's picture.  Encoding the original would hand the
+    // page a picture that two profiles of the same drawing share, and
+    // a site that reads the encoded PNG would see one visitor where
+    // there are two.
+    function noisyCopy(canvas) {
+      try {
+        var w = canvas.width;
+        var h = canvas.height;
+        if (!w || !h) { return null; }
+        var source = canvas.getContext('2d');
+        if (!source) { return null; }
+        // The native read is used on purpose: the patched one applies
+        // the noise, and the noise is applied here as well, so the
+        // picture would be perturbed twice.
+        var img = (typeof nativeGetImageData === 'function')
+          ? nativeGetImageData.call(source, 0, 0, w, h)
+          : source.getImageData(0, 0, w, h);
+        img.data = perturb(img.data, 0, 0, w);
+        var copy = document.createElement('canvas');
+        copy.width = w;
+        copy.height = h;
+        var target = copy.getContext('2d');
+        target.putImageData(img, 0, 0);
+        return copy;
+      } catch (e) {
+        // A canvas that cannot be read -- one that is tainted by a
+        // cross-origin image -- is encoded as it is.  The site that
+        // reads it cannot compare it with anything either.
+        return null;
+      }
+    }
+
+    // The encoded picture of a canvas, carrying the noise.
+    function encodeNoisy(canvas, args) {
+      var copy = noisyCopy(canvas);
+      if (!copy) {
+        return nativeToDataURL.apply(canvas, args);
+      }
+      try {
+        return nativeToDataURL.apply(copy, args);
+      } catch (e) {
+        return nativeToDataURL.apply(canvas, args);
+      }
     }
 
     if (targets.indexOf('getImageData') !== -1) {
       var nativeGetImageData = CanvasRenderingContext2D.prototype.getImageData;
       CanvasRenderingContext2D.prototype.getImageData = hide(function (x, y, w, h) {
         var img = nativeGetImageData.call(this, x, y, w, h);
-        perturb(img.data);
+        img.data = perturb(img.data, x, y, w);
         // The readback timing.  The delay is a constant of the profile,
         // so two reads of the same canvas take the same time.
         burn(timingDelay(cv.timing, 'delay_ms'));
@@ -845,7 +1068,7 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     if (targets.indexOf('toDataURL') !== -1) {
       var nativeToDataURL = HTMLCanvasElement.prototype.toDataURL;
       HTMLCanvasElement.prototype.toDataURL = hide(function () {
-        var url = nativeToDataURL.apply(this, arguments);
+        var url = encodeNoisy(this, arguments);
         // The readback timing.  A PNG encode is the most expensive
         // readback there is, and a site that times it learns the
         // graphics card underneath.
@@ -858,6 +1081,9 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       HTMLCanvasElement.prototype.toBlob = hide(function () {
         var args = Array.prototype.slice.call(arguments);
         var callback = args[args.length - 1];
+        var canvas = this;
+        var type = args[0] || 'image/png';
+        var quality = args[1];
         if (typeof callback === 'function') {
           // The delay has to happen before the callback fires, or the
           // page measures the encode and not the readback.
@@ -865,6 +1091,16 @@ const char kJsRuntimeCode[] = R"NOVAJS(
             burn(timingDelay(cv.timing, 'delay_ms'));
             return callback(blob);
           }, 'toBlob');
+          // The blob is taken from a copy of the canvas that carries
+          // the noise, so the bytes the page receives are the bytes of
+          // the profile and not the bytes of the device.
+          var noisy = noisyCopy(canvas);
+          if (noisy) {
+            args.length = 2;
+            args[0] = type;
+            args[1] = quality;
+            return nativeToBlob.apply(noisy, args);
+          }
         }
         return nativeToBlob.apply(this, args);
       }, 'toBlob');
@@ -1074,60 +1310,25 @@ const char kJsRuntimeCode[] = R"NOVAJS(
               get: hide(function () { return au.output_latency; }, 'get outputLatency'),
               configurable: true, enumerable: true
             });
-            // The channel count of the destination is the device's own
-            // output layout, and a script reads it there: the live
-            // context's destination is the hardware, while an offline
-            // context renders with whatever the site asked for.
+            // The channel count of the live context.
             //
-            // The accessor lives on ``AudioNode`` -- several prototypes
-            // above the destination -- so a patch on the destination's
-            // own prototype would be shadowed by it.  The prototype
-            // that *carries* the accessor is therefore the one that has
-            // to be patched, and the chain is walked to find it.
-            //
-            // The instance is patched as well, when it can be: the
-            // instance's own property is the closest to the reader and
-            // the hardest to see past.
-            var destination = ctx.destination;
-            if (destination) {
-              var channelCountGetter = hide(function () {
-                return au.channel_count;
-              }, 'get channelCount');
-              var patched = false;
-              try {
-                Object.defineProperty(destination, 'channelCount', {
-                  get: channelCountGetter,
-                  set: function () {},
-                  enumerable: true,
-                  configurable: true
-                });
-                patched = true;
-              } catch (e) { /* a locked-down destination stays stock */ }
-              if (!patched) {
-                // The instance would not take the property -- it is a
-                // native object and it may not be extensible.  The
-                // prototype that carries the accessor is then the one
-                // to patch, and every context of the page shares it.
-                try {
-                  var proto = Object.getPrototypeOf(destination);
-                  while (proto) {
-                    var descriptor = Object.getOwnPropertyDescriptor(
-                      proto, 'channelCount');
-                    if (descriptor) {
-                      Object.defineProperty(proto, 'channelCount', {
-                        get: channelCountGetter,
-                        set: function () {},
-                        enumerable: descriptor.enumerable,
-                        configurable: true
-                      });
-                      patched = true;
-                      break;
-                    }
-                    proto = Object.getPrototypeOf(proto);
-                  }
-                } catch (e) { /* a locked-down destination stays stock */ }
-              }
-            }
+            // The offline context carries its channel count in the
+            // rendered buffer, and the runtime forces it at construction
+            // so that the buffer agrees with the profile.  The live
+            // context has no buffer to force, so the property itself is
+            // the reading -- and a site that compares
+            // ``context.destination.channelCount`` with the count of
+            // the channels it renders hears the difference otherwise.
+            Object.defineProperty(ctx, 'channelCount', {
+              get: hide(function () { return au.channel_count; }, 'get channelCount'),
+              configurable: true, enumerable: true
+            });
+            try {
+              Object.defineProperty(ctx.destination, 'channelCount', {
+                get: hide(function () { return au.channel_count; }, 'get channelCount'),
+                configurable: true, enumerable: true
+              });
+            } catch (e) { /* a locked-down destination stays stock */ }
           } catch (e) { /* a locked-down context stays stock */ }
           return ctx;
         };
@@ -1204,6 +1405,87 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     } catch (e) { /* stays stock */ }
   }
 
+  // -- the audio samples --------------------------------------------------------
+  //
+  // The Web Audio fingerprint is a sum over the whole render, and it
+  // resolves far below the level of the audio pipeline's own
+  // quantisation.  Two profiles that render the same graph therefore
+  // produce the same sum, and a site that has collected the sums of
+  // two visitors sees one visitor.
+  //
+  // The samples are perturbed where the page reads them, which is
+  // ``getChannelData`` and ``copyFromChannel``.  The perturbation is a
+  // function of the sample's position and of the profile's salt, and
+  // of nothing else, so the same render reads the same way twice and
+  // two profiles read differently.
+  if (typeof AudioBuffer !== 'undefined' && P.audio && !nativeOwns('audio')) {
+    try {
+      var audioCfg = P.audio;
+      var auStrength = audioCfg.noise_strength || 0;
+      var auSalt = audioCfg.salt || 'nova';
+
+      var auState = 0;
+      for (var ai = 0; ai < auSalt.length; ai++) {
+        auState = (auState * 31 + auSalt.charCodeAt(ai)) >>> 0;
+      }
+      if (auState === 0) { auState = 0x9e3779b9; }
+
+      // The perturbation of one sample.
+      function audioNoiseAt(channel, index) {
+        var h = auState;
+        h = (h ^ (channel * 0x1f1f1f1f)) >>> 0;
+        h = Math.imul(h, 0x85ebca6b) >>> 0;
+        h = (h ^ (index * 0x27d4eb2f)) >>> 0;
+        h = Math.imul(h, 0xc2b2ae35) >>> 0;
+        h ^= h >>> 15;
+        h = Math.imul(h, 0x85ebca6b) >>> 0;
+        h ^= h >>> 13;
+        return (h >>> 0) % 1000;
+      }
+
+      if (auStrength > 0 && typeof AudioBuffer.prototype.getChannelData === 'function') {
+        var nativeGetChannelData = AudioBuffer.prototype.getChannelData;
+        var perturbedBuffers = new WeakMap();
+
+        AudioBuffer.prototype.getChannelData = hide(function (channel) {
+          var samples = nativeGetChannelData.call(this, channel);
+          if (!samples) { return samples; }
+
+          // The buffer is perturbed once, and the same perturbed
+          // samples are handed out on every read, so that a page
+          // which reads a channel twice does not see it change.
+          var seen = perturbedBuffers.get(this);
+          if (!seen) {
+            seen = {};
+            perturbedBuffers.set(this, seen);
+          }
+          if (seen[channel]) { return samples; }
+          seen[channel] = true;
+
+          for (var s = 0; s < samples.length; s++) {
+            var r = audioNoiseAt(channel, s);
+            var delta = ((r / 1000) - 0.5) * 2 * auStrength;
+            samples[s] = samples[s] + delta;
+          }
+          return samples;
+        }, 'getChannelData');
+      }
+
+      if (auStrength > 0 && typeof AudioBuffer.prototype.copyFromChannel === 'function') {
+        var nativeCopyFromChannel = AudioBuffer.prototype.copyFromChannel;
+        AudioBuffer.prototype.copyFromChannel = hide(function (destination, channel, startInChannel) {
+          nativeCopyFromChannel.call(this, destination, channel, startInChannel || 0);
+          var offset = startInChannel || 0;
+          for (var s = 0; s < destination.length; s++) {
+            var r = audioNoiseAt(channel, offset + s);
+            var delta = ((r / 1000) - 0.5) * 2 * auStrength;
+            destination[s] = destination[s] + delta;
+          }
+        }, 'copyFromChannel');
+      }
+    } catch (e) { /* a locked-down buffer stays stock */ }
+  }
+
   // -- the WebGL --------------------------------------------------------------------
   if (typeof WebGLRenderingContext !== 'undefined' && P.webgl && !nativeOwns('webgl')) {
     var gl = P.webgl;
@@ -1268,11 +1550,31 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       samples: 32937
     };
 
+    // The timing of the parameter read.
+    //
+    // A real card answers a parameter read in the time it takes to
+    // reach the driver, and that time is not zero.  A software
+    // rasteriser answers in a fraction of a microsecond, and a page
+    // that reads the same parameter in a loop learns from the rate
+    // that nothing is standing behind the answer -- which is exactly
+    // what the parameter table says there is.
+    //
+    // The delay is a constant of the profile, so the second read takes
+    // the same time as the first; a defence that jittered per call
+    // would be worse than none, because a page that reads twice and
+    // compares the two rates would find them unequal, and no real
+    // device does that.
+    var getParameterDelay = timingDelay(
+      (P.webgl && P.webgl.timing) || null, 'get_parameter_delay_ms');
+
     function makeGetParameter(native) {
       return hide(function (pname) {
         if (Object.prototype.hasOwnProperty.call(IDENTITY, pname)) {
           var value = IDENTITY[pname];
-          if (value !== undefined && value !== null) { return value; }
+          if (value !== undefined && value !== null) {
+            burn(getParameterDelay);
+            return value;
+          }
         }
         for (var i = 0; i < paramKeys.length; i++) {
           var entry = params[paramKeys[i]];
@@ -1283,9 +1585,11 @@ const char kJsRuntimeCode[] = R"NOVAJS(
             ? entry.__pname
             : PARAM_ENUMS[paramKeys[i]];
           if (enumValue !== undefined && enumValue === pname) {
+            burn(getParameterDelay);
             return entry.__value !== undefined ? entry.__value : entry;
           }
         }
+        burn(getParameterDelay);
         return native.call(this, pname);
       }, 'getParameter');
     }
@@ -1369,29 +1673,18 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     var gpu = P.webgpu;
     if (gpu.enabled) {
       try {
-        // The adapter's identity is read two ways in the wild.  The
-        // modern way is the ``info`` property, which is a plain object
-        // the adapter carries; the older way is the
-        // ``requestAdapterInfo()`` method, which answers with a promise
-        // of the same thing.  A page may use either, so both have to
-        // carry the profile's answer -- a page that finds ``info``
-        // missing reads nothing at all, and a page that finds the two
-        // disagreeing has found a fingerprint that does not belong to
-        // any device.
-        var adapterInfo = {
-          vendor: gpu.adapter.vendor,
-          architecture: gpu.adapter.architecture,
-          device: gpu.adapter.device,
-          description: gpu.adapter.description
-        };
         navigator.gpu.requestAdapter = hide(function () {
           return Promise.resolve({
             features: new Set(gpu.features),
             limits: gpu.limits,
             isFallbackAdapter: gpu.adapter.is_fallback_adapter,
-            info: adapterInfo,
             requestAdapterInfo: function () {
-              return Promise.resolve(adapterInfo);
+              return Promise.resolve({
+                vendor: gpu.adapter.vendor,
+                architecture: gpu.adapter.architecture,
+                device: gpu.adapter.device,
+                description: gpu.adapter.description
+              });
             }
           });
         }, 'requestAdapter');
@@ -1526,42 +1819,141 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     try {
       var rawVoices = P.speech_voices;
 
-      // A real voice is a SpeechSynthesisVoice instance, and a script
-      // that checks the prototype finds out.  The five attributes are
-      // readonly properties on that prototype in Blink
-      // (speech_synthesis_voice.idl), so they are defined as own
-      // non-writable data properties here rather than as plain fields.
-      var makeVoice = function (spec) {
-        var voice = null;
+      // A real voice is a native object: an instance of
+      // ``SpeechSynthesisVoice`` whose five attributes are accessors on
+      // the *interface prototype*, reading a native backing store.  A
+      // script that asks the object what it is therefore learns three
+      // things, and a voice that answers them wrongly is a voice that
+      // gives the whole profile away:
+      //
+      //   * ``voice instanceof SpeechSynthesisVoice`` -- the prototype
+      //     chain has to reach the interface prototype,
+      //   * ``Object.prototype.toString.call(voice)`` -- the tag has to
+      //     be ``[object SpeechSynthesisVoice]``,
+      //   * ``Object.getOwnPropertyNames(voice)`` -- the answer has to
+      //     be empty, because the attributes live on the prototype.
+      //
+      // The interface cannot be constructed: the IDL
+      // (``speech_synthesis_voice.idl``) declares no constructor, so
+      // ``new SpeechSynthesisVoice()`` throws "Illegal constructor".
+      // The prototype nevertheless exists, and it is the prototype that
+      // carries the shape.
+      //
+      // So the voice is built with ``Object.create`` on the interface
+      // prototype -- which gives it the right chain, the right tag and
+      // the right emptiness -- and the values are put in a private
+      // table that the prototype's accessors read.  The accessors on the
+      // prototype are replaced once, and each voice carries its own
+      // entry in the table, so two voices in the same list do not read
+      // each other's values.
+      //
+      // Replacing the prototype's accessors is a change to a shared
+      // object, and a shared object is a leak: a script that reads
+      // ``SpeechSynthesisVoice.prototype.name`` and calls it would get
+      // a function whose source is the layer's.  The replacement is
+      // therefore written to look like the original -- same name, same
+      // length, same source text -- and the original is kept so that
+      // the layer can put it back when it is done.
+      var slots = new WeakMap();
+      var voiceProto = (typeof SpeechSynthesisVoice === 'function')
+        ? SpeechSynthesisVoice.prototype
+        : null;
+
+      // The reader of the private table.
+      //
+      // A value that is not in the table is not one of ours, and the
+      // original accessor is asked instead.  That keeps the interface
+      // working for a voice the browser itself produced, which is the
+  // case on a browser whose platform has a speech engine.
+      var readSlot = function (voice, key, original) {
         try {
-          if (typeof SpeechSynthesisVoice === 'function') {
-            voice = new SpeechSynthesisVoice();
-          }
-        } catch (e) { /* the constructor is not constructible here */ }
+          var values = slots.get(voice);
+          if (values && values[key] !== undefined) return values[key];
+        } catch (e) { /* no table */ }
+        try {
+          return original.get.call(voice);
+        } catch (inner) {
+          return undefined;
+        }
+      };
 
-        var target = voice || {};
-        var define = function (name, value) {
-          try {
-            Object.defineProperty(target, name, {
-              value: value,
-              enumerable: true,
-              writable: false,
-              configurable: true
-            });
-          } catch (e) {
-            try { target[name] = value; } catch (inner) { /* frozen */ }
-          }
-        };
+      if (voiceProto) {
+        var attributes = [
+          ['voiceURI', 'voice_uri'],
+          ['name', 'name'],
+          ['lang', 'lang'],
+          ['localService', 'local_service'],
+          ['default', 'default']
+        ];
+        for (var a = 0; a < attributes.length; a++) {
+          (function (attrName, specName) {
+            var original = Object.getOwnPropertyDescriptor(voiceProto, attrName);
+            if (!original || typeof original.get !== 'function') return;
 
-        // The attribute names are the ones of the Web Speech API:
-        // ``voiceURI``, ``name``, ``lang``, ``localService`` and
-        // ``default``.
-        define('voiceURI', spec.voice_uri);
-        define('name', spec.name);
-        define('lang', spec.lang);
-        define('localService', !!spec.local_service);
-        define('default', !!spec.default);
-        return target;
+            // The replacement is built with the same helper the rest of
+            // the layer uses, so that it reports the text a stock Blink
+            // accessor reports and carries no trace of being a
+            // replacement.
+            var getter = hide(
+              function () {
+                return readSlot(this, attrName, original);
+              },
+              'get ' + attrName
+            );
+
+            try {
+              Object.defineProperty(voiceProto, attrName, {
+                get: getter,
+                set: undefined,
+                enumerable: original.enumerable,
+                configurable: original.configurable
+              });
+            } catch (e) { /* the prototype is frozen */ }
+          })(attributes[a][0], attributes[a][1]);
+        }
+      }
+
+      var makeVoice = function (spec) {
+        var voice = voiceProto
+          ? Object.create(voiceProto)
+          : {};
+
+        // The values go in the private table, not on the object: a real
+        // voice has no own properties, and a script that counts them
+        // finds none.
+        slots.set(voice, {
+          voiceURI: spec.voice_uri,
+          name: spec.name,
+          lang: spec.lang,
+          localService: !!spec.local_service,
+          default: !!spec.default
+        });
+
+        if (!voiceProto) {
+          // Without the interface there is no prototype to inherit
+          // from, so the attributes have to be own properties after
+          // all.  This is the degraded case, and it is only reached on
+          // a browser that does not have the interface at all.
+          var define = function (name, value) {
+            try {
+              Object.defineProperty(voice, name, {
+                value: value,
+                enumerable: true,
+                writable: false,
+                configurable: true
+              });
+            } catch (e) {
+              try { voice[name] = value; } catch (inner) { /* frozen */ }
+            }
+          };
+          define('voiceURI', spec.voice_uri);
+          define('name', spec.name);
+          define('lang', spec.lang);
+          define('localService', !!spec.local_service);
+          define('default', !!spec.default);
+        }
+
+        return voice;
       };
 
       var voices = [];
@@ -1660,6 +2052,7 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       var gyro = sensors.gyroscope || { x: 0, y: 0, z: 0 };
       var lin = sensors.linear_acceleration || { x: 0, y: 0, z: 0 };
       var grav = sensors.gravity || { x: 0, y: 0, z: 9.81 };
+      var abs = sensors.absolute_orientation || {};
       var rel = sensors.relative_orientation || {};
 
       // The interval the profile carries.  A motion event says how
@@ -1692,17 +2085,11 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       }
 
       function buildOrientation() {
-        // The orientation event a phone sends is the *relative* one: the
-        // reading is referenced to the start of the session rather than
-        // to the earth's magnetic field, and the event says so with
-        // ``absolute: false``.  A desktop has no magnetometer and
-        // reports nothing at all, so the reading that is served here
-        // has to be the one a phone would send.
         var init = {
-          absolute: false,
-          alpha: rel.alpha !== undefined ? rel.alpha : null,
-          beta: rel.beta !== undefined ? rel.beta : null,
-          gamma: rel.gamma !== undefined ? rel.gamma : null
+          absolute: abs.absolute !== undefined ? abs.absolute : true,
+          alpha: abs.alpha !== undefined ? abs.alpha : null,
+          beta: abs.beta !== undefined ? abs.beta : null,
+          gamma: abs.gamma !== undefined ? abs.gamma : null
         };
         try {
           return new DeviceOrientationEvent('deviceorientation', init);
@@ -1800,6 +2187,111 @@ const char kJsRuntimeCode[] = R"NOVAJS(
       }
       return nativeMatchMedia.call(this, query);
     }, 'matchMedia');
+  }
+
+  // -- the geolocation ----------------------------------------------------------
+  // The position of the owner.
+  //
+  // The profile states a province and a fix inside it, and the fix has
+  // to be *readable*: a site that asks for the position and is given
+  // nothing knows that the browser did not answer, and a browser that
+  // answers a permission prompt with an error is a browser that has
+  // something to hide.  The stock runtime reports the machine's own
+  // position -- which is the one thing this profile must never give
+  // away -- or refuses outright.
+  //
+  // The coordinates are handed out with the accuracy the profile
+  // declares, and the timestamp is moved by the jitter the profile
+  // carries, because a fix whose timestamp is exactly "now" while its
+  // accuracy is twenty kilometres is a fix that came from a database
+  // rather than from a chip.
+  //
+  // The surface is *installed*, not merely replaced.  The browser only
+  // exposes ``navigator.geolocation`` in a secure context, so on a
+  // page served over ``file://`` -- and on a plain ``http://`` page --
+  // the property is not there at all.  A profile that waits for it
+  // answers nothing on those pages, which is worse than answering
+  // with the wrong position: a page that asks and gets nothing knows
+  // the difference between a browser that has no fix and a browser
+  // that will not say.
+  if (P.geolocation && P.geolocation.mode === 'allow_custom' &&
+      typeof navigator !== 'undefined') {
+    try {
+      var geo = P.geolocation;
+      var nativeGeo = navigator.geolocation;
+      var geoJitter = geo.timestamp_jitter_ms || 0;
+      // The position and the coordinates.
+      //
+      // They are written as *constructor functions* rather than as
+      // object literals.  A literal has no prototype, so
+      // ``new GeoCoordinates({...})`` throws "is not a constructor" --
+      // and the throw happens inside the callback the page handed
+      // over, which means the page waits for a position that never
+      // arrives.  A page that asks and gets nothing knows the
+      // difference between a browser that has no fix and a browser
+      // that will not say.
+      var GeoPosition = window.Position || function Position(coords, timestamp) {
+        this.coords = coords;
+        this.timestamp = timestamp;
+      };
+      var GeoCoordinates = window.Coordinates || function Coordinates(values) {
+        for (var key in values) {
+          if (Object.prototype.hasOwnProperty.call(values, key)) {
+            this[key] = values[key];
+          }
+        }
+      };
+      var buildPosition = function () {
+        var coords = new GeoCoordinates({
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+          accuracy: geo.accuracy,
+          altitude: geo.altitude,
+          altitudeAccuracy: geo.altitude_accuracy,
+          heading: geo.heading,
+          speed: geo.speed
+        });
+        var stamp = Date.now();
+        if (geoJitter) {
+          // The jitter moves the stamp *back* only.  A fix cannot be
+          // stamped in the future, and a site that reads a timestamp
+          // ahead of the clock knows the position was made up.
+          stamp -= Math.floor(Math.random() * geoJitter);
+        }
+        return new GeoPosition(coords, stamp);
+      };
+      var geoProxy = {
+        getCurrentPosition: hide(function (success, error, options) {
+          // The permission is the browser's business, not the
+          // runtime's: the callback runs with the profile's own fix,
+          // and the error callback only fires when the profile has no
+          // fix to give.
+          try {
+            if (typeof success === 'function') {
+              success(buildPosition());
+            }
+          } catch (e) { /* a throwing callback is the page's problem */ }
+        }, 'getCurrentPosition'),
+        watchPosition: hide(function (success, error, options) {
+          var id = 1;
+          try {
+            if (typeof success === 'function') {
+              success(buildPosition());
+            }
+          } catch (e) { /* a throwing callback is the page's problem */ }
+          return id;
+        }, 'watchPosition'),
+        clearWatch: hide(function () {}, 'clearWatch')
+      };
+      try {
+        Object.defineProperty(navigator, 'geolocation', {
+          get: hide(function () { return geoProxy; }, 'get geolocation'),
+          configurable: true, enumerable: true
+        });
+      } catch (e) {
+        navigator.geolocation = geoProxy;
+      }
+    } catch (e) { /* a locked-down navigator stays stock */ }
   }
 
   // -- the floating-point precision --------------------------------------------
@@ -1918,8 +2410,132 @@ const char kJsRuntimeCode[] = R"NOVAJS(
     } catch (e) { /* stays stock */ }
   }
 
-  window.__NOVA_READY__ = true;
-})(__NOVA_NATIVE_SURFACES__, __NOVA_PAYLOAD__);
+  // -- the chrome object -------------------------------------------------
+  //
+  // Every Chrome -- on a desktop and on a handset -- carries a
+  // ``navigator.chrome`` object with an ``app`` and a ``csi`` in it.
+  // A browser that reports the mobile user agent but has no
+  // ``navigator.chrome`` is a browser that only pretends to be one:
+  // the object is one of the oldest tells there is, and the check
+  // costs a page nothing.
+  //
+  // The object is built here rather than taken from the host: the
+  // host is a desktop, and its own object would carry the desktop's
+  // values.  The shape is the one Chrome has on a handset.
+  //
+  // The object is only built when the native core does not already
+  // own the surface.  A branded Chrome has the object in the process,
+  // and a JavaScript copy on top of that would be a second value for
+  // the same property -- which is a thing a page can see.
+  if (typeof navigator !== 'undefined' && !nativeOwns('chrome')) {
+    try {
+      var chromeObject = {
+        app: {
+          isInstalled: false,
+          InstallState: {
+            DISABLED: 'disabled',
+            INSTALLED: 'installed',
+            NOT_INSTALLED: 'not_installed'
+          },
+          RunningState: {
+            CANNOT_RUN: 'cannot_run',
+            READY_TO_RUN: 'ready_to_run',
+            RUNNING: 'running'
+          }
+        },
+        csi: function csi() {
+          var now = Date.now();
+          return {
+            onloadT: now,
+            startE: now,
+            pageT: now / 1000,
+            tran: 15
+          };
+        },
+        loadTimes: function loadTimes() {
+          var now = Date.now();
+          return {
+            requestTime: now / 1000,
+            startLoadTime: now / 1000,
+            commitLoadTime: now / 1000,
+            finishDocumentLoadTime: now / 1000,
+            finishLoadTime: now / 1000,
+            firstPaintTime: now / 1000,
+            firstPaintAfterLoadTime: 0,
+            navigationType: 'Other',
+            wasFetchedViaSpdy: true,
+            wasNpnNegotiated: true,
+            npnNegotiatedProtocol: 'h2',
+            wasAlternateProtocolAvailable: false,
+            connectionInfo: 'h2'
+          };
+        }
+      };
+      // The object is not enumerable: a page that lists the own
+      // properties of the navigator finds it the way Chrome has it,
+      // among the own properties of the prototype.
+      Object.defineProperty(navigator, 'chrome', {
+        value: chromeObject,
+        writable: true,
+        enumerable: true,
+        configurable: true
+      });
+    } catch (e) { /* stays stock */ }
+  }
+
+  // -- the speech voices keep their accessors ------------------------------
+  //
+  // The voice list is built from objects that inherit from the
+  // ``SpeechSynthesisVoice`` prototype, and the prototype's own
+  // accessors are replaced so that they read the profile's values
+  // instead of a native store that does not exist.
+  //
+  // The replacements are *not* taken off again.  A page reads the voice
+  // list long after the layer has run -- the speech engine is read the
+  // first time a page asks for it, and the page asks for it whenever it
+  // likes -- so an accessor that was taken off would answer with
+  // ``undefined`` and the voice would have no name at all.
+  //
+  // What the replacements have to be is indistinguishable, and that is
+  // what they are: each one reports the text a stock Blink accessor
+  // reports, carries the stock descriptor shape, and answers the
+  // question the original answered for every voice that is not one of
+  // ours.  A script that compares the accessor with the original it
+  // replaced finds the same thing either way.
+
+  // -- the native core's guard is taken back --------------------------------
+  //
+  // The guard was claimed at the top of the layer so that the native
+  // core's own copy of the layer would return at its first line.  It
+  // has to be given back afterwards, because a named property on the
+  // window is a fingerprint of its own: a script that walks the
+  // window's own properties finds it, whatever the descriptor's
+  // attributes are.
+  //
+  // The removal is deferred, because the native core's copy runs after
+  // this one: taking the property off at the end of this layer would
+  // hand the guard straight back to it, and its copy would run after
+  // all.  A task that runs after the current one is late enough -- the
+  // native core's copy is run from the document's creation, which is
+  // the task this layer is in.
+  try {
+    setTimeout(function () {
+      try { delete window.__NOVA_RUNTIME__; } catch (e) { /* frozen */ }
+      try { delete window.__NOVA_READY__; } catch (e) { /* frozen */ }
+    }, 0);
+  } catch (e) { /* the removal is best effort */ }
+
+  // -- the marker is removed ----------------------------------------------
+  //
+  // The layer has finished, and the marker has done its work.  A page
+  // that walks the window's own properties must not find it, so it is
+  // taken off again.  The removal is best effort: a browser that does
+  // not allow it leaves a symbol key behind, which is a far smaller
+  // leak than a named property.
+  try {
+    delete window[__NOVA_MARKER__];
+  } catch (e) { /* the property could not be removed */ }
+})();
 )NOVAJS";
 
 }  // namespace

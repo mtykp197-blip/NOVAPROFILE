@@ -30,6 +30,7 @@ from ..schema.hardware import (
     WebGLConfig,
     WebGLExtensions,
     WebGLImageNoise,
+    WebGLParameterTiming,
     WebGLParameters,
     WebGPUAdapter,
     WebGPUConfig,
@@ -94,6 +95,7 @@ from .hardware_approximation import (
     approximate_hardware_concurrency,
     heap_ceiling_for,
 )
+from .http_headers import accept_language_from
 from .identity import DeviceIdentity, DeviceIdentityFactory, panel_space
 from .seed import Axis, SeedDeriver, new_master_seed
 from .tls_profiles import profile_for_major
@@ -341,6 +343,36 @@ VOICE_DISPLAY_NAMES: dict[str, tuple[str, str]] = {
     "sw": ("Swahili", ""),
     "am-ET": ("Amharic", "Ethiopia"),
     "am": ("Amharic", ""),
+    "ti-ET": ("Tigrinya", "Ethiopia"),
+    "ti": ("Tigrinya", ""),
+    # -- the languages of the minorities of Vietnam ----------------------
+    "hmn": ("Hmong", ""),
+    "cjm": ("Cham", ""),
+    "khk": ("Halh", ""),
+    "kha": ("Khasi", ""),
+    "kho": ("Khoekhoegowab", ""),
+    "lus": ("Lushai", ""),
+    "krj": ("Karen", ""),
+    # -- the languages of the packs Android ships together ----------------
+    "be": ("Belarusian", ""),
+    "fil": ("Filipino", ""),
+    "tl": ("Tagalog", ""),
+    "az": ("Azerbaijani", ""),
+    "yue": ("Cantonese", ""),
+    "gl": ("Galician", ""),
+    "gu": ("Gujarati", ""),
+    "sr": ("Serbian", ""),
+    "hr": ("Croatian", ""),
+    "bs": ("Bosnian", ""),
+    "sq": ("Albanian", ""),
+    "mk": ("Macedonian", ""),
+    "et": ("Estonian", ""),
+    "lv": ("Latvian", ""),
+    "lt": ("Lithuanian", ""),
+    "fo": ("Faroese", ""),
+    "mt": ("Maltese", ""),
+    "lo": ("Lao", ""),
+    "tr": ("Turkish", ""),
 }
 
 #: The number of TTS language packs a device of each tier carries.
@@ -907,22 +939,73 @@ def _voice_pack_pool(geo: GeoTarget) -> tuple[str, ...]:
     return tuple(ordered)
 
 
+def _form_factors(
+    screen: Screen | None,
+    *,
+    touch_points: int = 5,
+) -> list[str]:
+    """Return the form factors the device reports to the client hints.
+
+    Blink works this hint out from the device the browser runs on, and a
+    desktop Chromium answers with an empty list -- because a desktop has
+    no form factor to report.  A profile that claims to be a handset and
+    answers with an empty list is a profile whose two halves disagree:
+    the user agent says Android and the hint says nothing.
+
+    The answer is therefore worked out from the profile itself:
+
+    * a device with a touch screen and a screen whose shortest side is
+      at least 600 CSS pixels is a tablet -- which is the rule the
+      layout uses to tell the two apart,
+    * a device with a touch screen is a handset,
+    * a device without one is a desktop.
+
+    The list is a list, because the hint is one: Chrome answers with
+    ``["Mobile"]`` on a handset and with the two of them on a device
+    that is both.
+    """
+
+    if screen is None:
+        return ["Mobile"] if touch_points > 0 else ["Desktop"]
+
+    width = int(getattr(screen, "width", 0) or 0)
+    height = int(getattr(screen, "height", 0) or 0)
+    short_side = min(width, height)
+
+    if touch_points <= 0:
+        return ["Desktop"]
+    if short_side >= 600:
+        return ["Tablet"]
+    return ["Mobile"]
+
+
 def _voice_display_name(locale: str) -> str:
     """Return the name Chromium gives the TTS voice of ``locale``.
 
     ``TtsPlatformImpl.java`` builds the name from
     ``locale.getDisplayLanguage()`` and, when the locale names a
     country, ``" " + locale.getDisplayCountry()``.  A locale that is not
-    in :data:`VOICE_DISPLAY_NAMES` falls back to its language subtag,
-    which is what ``getDisplayLanguage()`` returns for a language the
-    platform has no translation for.
+    in :data:`VOICE_DISPLAY_NAMES` falls back to the *title* form of
+    its language subtag, which is what ``getDisplayLanguage()``
+    returns for a language the platform has no translation for: the
+    platform capitalises the subtag it was given, so an unknown
+    language is reported as ``Hm`` rather than as ``hm``.
+
+    The fallback never returns the subtag verbatim.  A voice whose
+    name is the exact lowercase string of its language is a voice a
+    script made up, because no platform renders a display name in
+    lower case -- every name in the list of a real handset starts with
+    a capital letter, and the site that reads the list can tell the
+    two apart without knowing the language at all.
     """
 
     display = VOICE_DISPLAY_NAMES.get(locale)
     if display is not None:
         language, country = display
     else:
-        language, country = locale.split("-")[0], ""
+        subtag = locale.split("-")[0]
+        language = subtag[:1].upper() + subtag[1:] if subtag else subtag
+        country = ""
     if not country:
         return language
     return f"{language} {country}"
@@ -1403,7 +1486,15 @@ class ProfileGenerator:
             # profile really runs on, so the ABI is handed down.
             abi=abi,
         )
-        uad = self._build_user_agent_data(deriver, build, caps, version.full_version, abi)
+        uad = self._build_user_agent_data(
+            deriver,
+            build,
+            caps,
+            version.full_version,
+            abi,
+            screen=device.screen,
+            touch_points=unit_touch,
+        )
 
         config = ProfileConfig(
             identity=identity,
@@ -1705,6 +1796,8 @@ class ProfileGenerator:
         caps: VersionCapabilities,
         browser_full: str,
         abi: AndroidAbiSoc | None = None,
+        screen: Screen | None = None,
+        touch_points: int = 5,
     ) -> UserAgentData:
         # The GREASE brand number is drawn per profile (Chromium randomises it
         # too).  The brand order comes from the capability entry, so it is
@@ -1770,12 +1863,29 @@ class ProfileGenerator:
             full_version_list=full_version_list,
             mobile=True,
             platform="Android",
-            platform_version=build.version_release,
+            # The platform version is the *full* version of the operating
+            # system -- "16.0.0", not "16".  The client hints carry the
+            # build of the system, so they carry its patch level, and the
+            # user agent carries the release on its own ("Android 16").
+            #
+            # The two halves of the description have to agree: a site
+            # that reads the platform version of the client hints and
+            # the platform version the headers carried finds a mismatch
+            # when one of them is the release and the other is the
+            # build.  The value here is therefore the build, and it is
+            # the value the network stack and the JavaScript layer
+            # both report.
+            platform_version=(
+                build.version_release
+                if "." in build.version_release
+                else f"{build.version_release}.0.0"
+            ),
             architecture=architecture,
             bitness=bitness,
             model=model,
             wow64=False,
             ua_full_version=ua_full_version,
+            form_factors=_form_factors(screen, touch_points=touch_points),
         )
 
     def _build_plugins(self) -> PluginsMime:
@@ -1943,6 +2053,36 @@ class ProfileGenerator:
         )
 
     def _build_media_queries(self, deriver: SeedDeriver) -> MediaQueries:
+        # The colour gamut and the dynamic range are properties of the
+        # *panel*, not of the unit.
+        #
+        # A p3 panel is a p3 panel on every unit of the model, and a
+        # handset with a high-dynamic-range panel has it on every unit.
+        # Drawing them per unit makes two units of one handset disagree
+        # about the panel they are in -- which is a contradiction a site
+        # can check, because the gamut is reported by the screen and the
+        # panel is reported by the hardware.
+        #
+        # So they are drawn from the *stratum*, which is the slice of
+        # the choice space a unit of the family lives in: every unit of
+        # one family agrees, and the families differ.
+        #
+        # A profile that stands alone -- one handset that is not part of
+        # a fleet -- has no stratum, and there the draw is ordinary.
+        stratum = self._stratum if self._stratum is not None else 0
+        gamut = deriver.derive_stratified(
+            Axis.SCREEN_VIEWPORT,
+            ("srgb", "p3"),
+            "color-gamut",
+            stratum,
+        )
+        dynamic_range = deriver.derive_stratified(
+            Axis.SCREEN_VIEWPORT,
+            ("standard", "high"),
+            "dynamic-range",
+            stratum,
+        )
+
         return MediaQueries(
             prefers_color_scheme=deriver.derive_choice(
                 Axis.SCREEN_VIEWPORT, ("light", "dark"), context="color-scheme"
@@ -1958,16 +2098,8 @@ class ProfileGenerator:
             any_pointer=["coarse"],
             hover="none",
             any_hover=["none"],
-            color_gamut=deriver.derive_weighted_choice(
-                Axis.SCREEN_VIEWPORT,
-                [("srgb", 0.85), ("p3", 0.15)],
-                context="color-gamut",
-            ),  # type: ignore[arg-type]
-            dynamic_range=deriver.derive_weighted_choice(
-                Axis.SCREEN_VIEWPORT,
-                [("standard", 0.9), ("high", 0.1)],
-                context="dynamic-range",
-            ),  # type: ignore[arg-type]
+            color_gamut=gamut,  # type: ignore[arg-type]
+            dynamic_range=dynamic_range,  # type: ignore[arg-type]
         )
 
     def _build_timezone(self, geo: GeoTarget) -> Timezone:
@@ -2226,6 +2358,29 @@ class ProfileGenerator:
                 source_renderer=gpu.unmasked_renderer,
                 salt=param_salt,
             ),
+            timing=WebGLParameterTiming(
+                enabled=True,
+                # The delay of a parameter read, in milliseconds.
+                #
+                # A graphics card answers a parameter read in tens of
+                # microseconds -- it reads a table entry and hands it
+                # back.  The delay is in that range, so a page that
+                # reads the same parameter in a loop measures a rate a
+                # card could produce.
+                #
+                # The band is narrow on purpose.  The rate a site
+                # measures falls as the delay grows, and a delay that
+                # is too large is its own kind of tell: a browser that
+                # answers a table lookup in a whole millisecond is not
+                # standing behind a driver, it is standing behind
+                # something slower than one.
+                get_parameter_delay_ms=round(
+                    deriver.derive_float(
+                        Axis.WEBGL_TIMING, 0.012, 0.032, context="get_parameter_delay"
+                    ),
+                    4,
+                ),
+            ),
         )
 
     def _shader_precision(self) -> ShaderPrecision:
@@ -2369,13 +2524,23 @@ class ProfileGenerator:
         )
         channel_count = deriver.derive_choice(Axis.AUDIO, (1, 2), context="channels")
         max_channel_count = 2 if channel_count == 2 else 2
-        # The perturbation of the rendered samples.  It has to be small
-        # enough to stay inside the tolerance of the vendors that compare
-        # a render against a reference render, and large enough to move the
-        # last bits of the fingerprint, which is where it lives.
+        # The perturbation of the rendered samples.
+        #
+        # It used to be drawn from a ladder that reached a whole unit,
+        # and the top of that ladder is caught: a site that renders a
+        # known signal and compares the result with a reference render
+        # of a real browser sees the difference as a modification of the
+        # audio path rather than as a device that happens to sound
+        # slightly different.  "Your Audio appears to have been
+        # modified manually" is what that reads as.
+        #
+        # The perturbation is therefore kept at the level the tolerance
+        # of those comparisons allows, which is the level at which it
+        # moves the last bits of the fingerprint without moving the
+        # signal the comparison is about.
         noise_strength = deriver.derive_choice(
             Axis.AUDIO,
-            (0.0, 0.25, 0.5, 0.75, 1.0),
+            (0.0, 0.0, 0.0, 0.01),
             context="noise-strength",
         )
         return Audio(
@@ -3122,8 +3287,21 @@ class ProfileGenerator:
         geo: GeoTarget,
         caps: VersionCapabilities,
     ) -> HttpHeaders:
-        base = geo.locale.split("-")[0]
-        accept_language = f"{geo.locale},{base};q=0.9" if base != geo.locale else geo.locale
+        # The ``Accept-Language`` header is the mirror of
+        # ``navigator.languages``.
+        #
+        # A browser sends the same list in both places: the header names
+        # the languages the page may be offered in, and the property
+        # names the ones the user has installed.  Chrome derives the
+        # header from the property, so the two are the same list in the
+        # same order.
+        #
+        # A profile that sends fewer languages in the header than the
+        # property names is telling the site two different stories: the
+        # page reads both and compares them, and the difference is a
+        # signal that the browser was rewritten.  So the header is built
+        # from ``navigator.languages`` and not from the locale alone.
+        accept_language = accept_language_from(navigator.languages)
         sec_ch_ua = ", ".join(f'"{b.brand}";v="{b.version}"' for b in uad.brands)
 
         # The full version list only exists from Chromium 116 onwards.

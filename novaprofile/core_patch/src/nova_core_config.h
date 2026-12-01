@@ -450,6 +450,20 @@ struct UserAgentDataConfig {
   // and a page that reads the hint and the list sees a browser that
   // knows its brands but not its own version.
   std::string ua_full_version;
+
+  // The form factors of the device, as the high-entropy hint
+  // ``formFactors`` carries them.
+  //
+  // Blink works this hint out from the device it runs on, and a desktop
+  // Chromium answers with an empty list -- because a desktop has no
+  // form factor to report.  A core that emulates a handset and answers
+  // with an empty list is a core whose two halves disagree: the user
+  // agent says Android and the hint says nothing.
+  //
+  // The list is therefore carried by the profile, and the profile puts
+  // "Mobile" in it for a handset and "Tablet" for a handset whose
+  // screen is large enough to be one.
+  std::vector<std::string> form_factors;
 };
 
 struct PermissionsConfig {

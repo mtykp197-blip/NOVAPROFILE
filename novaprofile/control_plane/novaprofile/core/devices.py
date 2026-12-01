@@ -13,7 +13,7 @@ silent fingerprint anomaly.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from ..schema.hardware import AndroidAbiSoc, AndroidBuild, Screen
 from .soc_cores import cores_from_layout
@@ -350,6 +350,22 @@ class DevicePreset:
     #: empty tuple means the handset runs the release it shipped with
     #: and nothing else.
     release_variants: tuple[tuple[str, int], ...] = ()
+
+    #: The firmware build id of each release of this handset.
+    #:
+    #: A build id carries the *date* of the build in its middle
+    #: segment -- ``UQ1A.240105.004`` is a build of the 5th of January
+    #: 2024 -- and the release branch in its first.  The build id and
+    #: the release therefore have to agree: a fingerprint that says
+    #: ``:16/`` and carries a build id from January 2024 is a build of
+    #: Android 14 wearing the release of Android 16, and any site that
+    #: reads the two segments of the fingerprint and compares them with
+    #: the release in the user agent sees the contradiction at once.
+    #:
+    #: The mapping is keyed by the release.  A release that is not in
+    #: the mapping falls back to the preset's own build id, which is
+    #: the build of the release the handset shipped with.
+    release_builds: dict[str, str] = field(default_factory=dict)
 
     #: The model codes this handset is sold under, one per region.
     #:
@@ -728,6 +744,15 @@ ram_options=(8, 12),
         density_options=(420, 440, 480),
         year=2024,
         release_variants=(("16", 36), ("15", 35), ("14", 34)),
+        # The build id of each release.  The middle segment is the date
+        # of the build, so the build id of a release always carries a
+        # date from the year that release was in the field: Android 16
+        # shipped in 2025 and Android 14 in 2023.
+        release_builds={
+            "16": "BP2A.250605.002",
+            "15": "AP3A.241105.007",
+            "14": "UQ1A.240105.004",
+        },
         # The Pixel 8 Pro is sold under four codes: the global
         # one, the American one, the Japanese one and the one the
         # Australian market carries.
@@ -761,6 +786,10 @@ ram_options=(8,),
         density_options=(420, 440),
         year=2023,
         release_variants=(("15", 35), ("14", 34)),
+        release_builds={
+            "15": "AP3A.241105.007",
+            "14": "UQ1A.240105.004",
+        },
         # The Pixel 7 is sold under four codes: the global one, the
         # American one, the Japanese one and the one the
         # Australian market carries.
@@ -794,6 +823,11 @@ ram_options=(8, 12),
         density_options=(480, 560),
         year=2024,
         release_variants=(("16", 36), ("15", 35), ("14", 34)),
+        release_builds={
+            "16": "BP2A.250605.002",
+            "15": "UP1A.231105.004",
+            "14": "UP1A.231005.007",
+        },
         # The S24 Ultra is sold under four codes: the global one, the
         # American one, the Korean one and the South-East Asian one.
         model_variants=("SM-S928B", "SM-S928U", "SM-S928N", "SM-S9280"),
@@ -825,6 +859,10 @@ ram_options=(8,),
         density_options=(420, 440, 480),
         year=2023,
         release_variants=(("15", 35), ("14", 34)),
+        release_builds={
+            "15": "UP1A.231105.004",
+            "14": "UP1A.231005.007",
+        },
         model_variants=("SM-S911B", "SM-S911U", "SM-S911N", "SM-S9110"),
         # The S23's digitiser is a five-point panel.
         touch_points_options=(5),
@@ -859,6 +897,11 @@ ram_options=(4, 6, 8),
         density_options=(400, 440, 480),
         year=2023,
         release_variants=(("15", 35), ("14", 34), ("13", 33)),
+        release_builds={
+            "15": "UP1A.231105.004",
+            "14": "UP1A.231005.007",
+            "13": "TP1A.220624.014",
+        },
         model_variants=("SM-A546B", "SM-A546N", "SM-A5460"),
         # The A54 is a five-point panel; the budget tier never reached
         # the ten-point digitiser generation.
@@ -894,6 +937,11 @@ ram_options=(8, 12, 16),
         density_options=(420, 440, 480),
         year=2023,
         release_variants=(("15", 35), ("14", 34), ("13", 33)),
+        release_builds={
+            "15": "UKQ1.230924.001",
+            "14": "UKQ1.230804.001",
+            "13": "TKQ1.220808.001",
+        },
         # The OnePlus 11 is sold under four codes: the global one,
         # the Indian one and the two the Chinese market carries.
         model_variants=("CPH2449", "CPH2447", "PGZ110", "PHB110"),
@@ -931,6 +979,10 @@ ram_options=(8, 12),
         density_options=(420, 440, 480),
         year=2023,
         release_variants=(("15", 35), ("14", 34)),
+        release_builds={
+            "15": "UKQ1.231110.001",
+            "14": "UKQ1.230804.001",
+        },
         # The Xiaomi 13 is sold under four codes: the global one and
         # the Indian one, each in its two radio variants.
         model_variants=("2211133C", "2211133G", "2210132C", "2210132G"),
@@ -967,6 +1019,11 @@ ram_options=(4, 6, 8),
         density_options=(440, 480),
         year=2023,
         release_variants=(("15", 35), ("14", 34), ("13", 33)),
+        release_builds={
+            "15": "TP1A.231105.001",
+            "14": "TP1A.220924.014",
+            "13": "TP1A.220624.014",
+        },
         # The Redmi Note 12 is sold under four codes: the global one,
         # the Indian one and the two the Chinese market carries.
         model_variants=("23021RAAEG", "23021RAAEGY", "22111317I", "23028RA60L"),
@@ -1006,6 +1063,11 @@ ram_options=(12, 16),
         density_options=(420, 440, 480),
         year=2024,
         release_variants=(("16", 36), ("15", 35), ("14", 34)),
+        release_builds={
+            "16": "BP2A.250605.002",
+            "15": "UKQ1.231110.001",
+            "14": "UKQ1.230924.001",
+        },
         # The Find X6 is sold under three codes: the global one, the
         # Indian one and the one the Chinese market carries.  The
         # code ``PJZ110`` is **not** one of them -- that one belongs
@@ -1045,6 +1107,11 @@ ram_options=(8, 12),
         density_options=(420, 440, 480),
         year=2024,
         release_variants=(("16", 36), ("15", 35), ("14", 34)),
+        release_builds={
+            "16": "BP2A.250605.002",
+            "15": "UP1A.231105.004",
+            "14": "UP1A.231005.007",
+        },
         # The vivo X90 is sold under four codes: the global one, the
         # Indian one and the two the Chinese market carries.
         model_variants=("V2247A", "V2246A", "V2266A", "V2229A"),
@@ -1081,6 +1148,11 @@ ram_options=(4, 6),
         density_options=(400, 440),
         year=2023,
         release_variants=(("15", 35), ("14", 34), ("13", 33)),
+        release_builds={
+            "15": "UP1A.231105.004",
+            "14": "UP1A.231005.007",
+            "13": "TP1A.220624.014",
+        },
         # The Galaxy A14 is sold under four codes: the European one,
         # the Malaysian one, the Korean one and the one the Asian
         # market carries.
@@ -1190,6 +1262,46 @@ def _market_presets() -> tuple[DevicePreset, ...]:
 _MARKET_CACHE: tuple[DevicePreset, ...] | None = None
 
 
+def _with_regional_codes(preset: DevicePreset) -> DevicePreset:
+    """Give a preset the regional model codes its manufacturer sells it under.
+
+    A handset is a family of devices, not one device: the same phone is
+    sold in several regions under different model codes, and the code is
+    in the user agent, in the client hints and in the build fingerprint.
+
+    The catalogue declares one code per preset, which is enough to
+    describe the handset but not enough to tell its units apart.  A
+    fleet of a hundred units that all carry the same code hands a site
+    a grouping key for free -- read the code, and the hundred units
+    are one device, whatever their noise says.
+
+    So the catalogue is widened here, at the point where the presets
+    are assembled, with the codes the manufacturer really uses.  The
+    widening is *only* the codes: the panel, the density, the chipset
+    and the memory stay what the preset declares, because those are
+    the facts about the family and a fleet where they differ would
+    stop looking like the family it claims to be.
+    """
+
+    from .regional_codes import regional_codes_for
+
+    existing = preset.model_variants or (preset.model,)
+    codes = tuple(code.model_code for code in regional_codes_for(preset.model))
+
+    # The preset's own code always stays in the list, and the codes
+    # that are already there stay too -- the catalogue's own codes are
+    # authoritative for the handsets it declares them for.
+    merged: list[str] = []
+    for code in (*existing, *codes):
+        if code not in merged:
+            merged.append(code)
+
+    if tuple(merged) == existing:
+        return preset
+
+    return replace(preset, model_variants=tuple(merged))
+
+
 def all_presets() -> tuple[DevicePreset, ...]:
     """Every device the engine knows about.
 
@@ -1201,14 +1313,19 @@ def all_presets() -> tuple[DevicePreset, ...]:
     board or the build identifier has far more than a handful of
     buckets to separate; the market devices are the handsets the
     Vietnamese market actually buys.
+
+    Every preset comes back with its **regional model codes**, so that
+    two units of one handset are two devices to a site that reads the
+    code.  See :func:`_with_regional_codes`.
     """
 
-    return (
+    presets = (
         DEVICE_PRESETS
         + _generated_presets()
         + _extended_presets()
         + _market_presets()
     )
+    return tuple(_with_regional_codes(preset) for preset in presets)
 
 
 def get_preset(preset_id: str) -> DevicePreset | None:

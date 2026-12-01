@@ -78,11 +78,89 @@ from ..schema.profile import ProfileConfig
 RUNTIME_JS = r"""
 (function () {
   'use strict';
-  if (window.__NOVA_RUNTIME__) { return; }
+
+  // -- the marker --------------------------------------------------------
+  //
+  // The layer has to know whether it has already run in this document.
+  // The marker used to be a property of the window, and a property of
+  // the window that does not exist otherwise is a fingerprint of its
+  // own: ``Object.getOwnPropertyNames(window)`` finds it, whatever the
+  // descriptor's attributes are.
+  //
+  // So the marker lives on a *symbol*.  A symbol key does not appear in
+  // ``Object.getOwnPropertyNames`` and does not appear in
+  // ``Object.keys``; only ``Object.getOwnPropertySymbols`` finds it, and
+  // a script that walks the window's symbols is looking for something
+  // far more specific than a fingerprint.
+  //
+  // The symbol itself is remembered in a closure, so the layer does not
+  // publish it either.  The property is removed when the layer has
+  // finished, so by the time the page's first script runs there is
+  // nothing left on the window at all.
+  var __NOVA_MARKER__ = (typeof Symbol === 'function')
+      ? Symbol('nova.runtime')
+      : '__nova_runtime__';
   var __NOVA_RUNTIME__ = true;
-  Object.defineProperty(window, '__NOVA_RUNTIME__', {
-    value: true, enumerable: false, writable: false, configurable: false
-  });
+
+  // The check comes first: a layer that has already run in this
+  // document must not run again, or it would patch the values the first
+  // run patched a second time.
+  if (window[__NOVA_MARKER__]) {
+    return;
+  }
+  try {
+    Object.defineProperty(window, __NOVA_MARKER__, {
+      value: true, enumerable: false, writable: false, configurable: true
+    });
+  } catch (e) { /* the marker is a convenience, not a requirement */ }
+
+  // -- the native core's own guard ----------------------------------------
+  //
+  // The native core compiles a copy of this layer into the browser and
+  // runs it from a Blink hook, and that copy guards itself with a
+  // *named* window property: it returns at once when
+  // ``window.__NOVA_RUNTIME__`` is already true.
+  //
+  // Two copies of the layer in one document are a problem, and the
+  // order decides which one the page sees.  The native core's copy runs
+  // from the document's creation; the copy the control plane registers
+  // over the protocol runs at ``document_start``, which is *earlier*.
+  // So the control plane's copy runs first and the native core's copy
+  // runs second, and the native core's copy is the one that wins.
+  //
+  // That matters because the two copies are not the same.  The native
+  // core's copy is the one that was compiled into the binary, and it
+  // builds the speech voices as plain objects -- objects whose
+  // prototype is ``Object.prototype`` and whose five attributes are own
+  // properties.  A real Android handset reports voices that are
+  // instances of ``SpeechSynthesisVoice`` with the attributes on the
+  // interface prototype, and a script that asks the voice what it is
+  // finds the difference at once.
+  //
+  // So the control plane's copy claims the guard *before* the native
+  // core's copy looks at it.  The native core's copy returns at the
+  // first line, and the voice list the control plane's copy installed
+  // is the one that stays.
+  //
+  // The property is made configurable so that it can be taken off
+  // again: a named property on the window is a fingerprint of its own,
+  // and the copy that set it -- the native core's -- makes it
+  // *non-configurable*, so that nothing can remove it.  The copy that
+  // sets it here makes it configurable, and takes it off once the
+  // native core's copy has had its turn.
+  try {
+    Object.defineProperty(window, '__NOVA_RUNTIME__', {
+      value: true, enumerable: false, writable: false, configurable: true
+    });
+  } catch (e) { /* the property cannot be claimed */ }
+  try {
+    // The native core's copy also sets ``__NOVA_READY__`` when it is
+    // finished.  It is a named window property as well, so the same
+    // treatment applies: it is claimed here, and taken off afterwards.
+    Object.defineProperty(window, '__NOVA_READY__', {
+      value: true, enumerable: false, writable: true, configurable: true
+    });
+  } catch (e) { /* the property cannot be claimed */ }
 
   // -- the native marker ------------------------------------------------
   // The native core publishes the list of surfaces it owns.  Where it
@@ -553,6 +631,19 @@ RUNTIME_JS = r"""
   // -- the client hints ----------------------------------------------------
   if (typeof navigator !== 'undefined' && 'userAgentData' in navigator && P.user_agent_data && !nativeOwns('user_agent_data')) {
     var uad = P.user_agent_data;
+
+    // The platform version is the *full* version of the operating
+    // system -- "16.0.0", not "16".  The network stack fills the patch
+    // level in when it builds the headers, and the page has to read
+    // the same string: a site that compares the platform version of
+    // the client hints against the platform version the headers
+    // carried finds the two halves of the same description disagreeing.
+    var platformVersion = uad.platform_version;
+    if (typeof platformVersion === 'string' && platformVersion &&
+        platformVersion.indexOf('.') === -1) {
+      platformVersion = platformVersion + '.0.0';
+    }
+
     var uadValues = {
       brands: uad.brands,
       // The payload carries the version list under the name the
@@ -560,7 +651,7 @@ RUNTIME_JS = r"""
       fullVersionList: uad.fullVersionList,
       mobile: uad.mobile,
       platform: uad.platform,
-      platformVersion: uad.platform_version,
+      platformVersion: platformVersion,
       architecture: uad.architecture,
       bitness: uad.bitness,
       model: uad.model,
@@ -587,17 +678,51 @@ RUNTIME_JS = r"""
     try {
       var nativeGetHighEntropy = navigator.userAgentData.getHighEntropyValues;
       if (typeof nativeGetHighEntropy === 'function') {
+        // The *form factor* is the one high entropy value the profile
+        // does not have to carry: the browser works it out from the
+        // device it runs on, and a desktop Chromium answers with an
+        // empty list -- because a desktop has no form factor to
+        // report.  A profile that claims to be a handset and answers
+        // with an empty list is a profile whose two halves disagree:
+        // the user agent says Android and the hint says nothing.
+        //
+        // The answer is therefore worked out from the profile's own
+        // mobile flag: a handset reports "Mobile", a desktop reports
+        // "Desktop", and a large screen reports "Tablet" -- which is
+        // what Chrome reports for a device that has a touch screen
+        // and a screen big enough to be one.
+        var formFactors = null;
+        try {
+          if (uad.mobile === true) {
+            var w = Number(P.screen && P.screen.width) || 0;
+            var h = Number(P.screen && P.screen.height) || 0;
+            var shortSide = Math.min(w, h);
+            // Chrome calls a device a tablet when it has a touch
+            // screen and its shortest side is at least 600 CSS
+            // pixels -- the same rule the layout uses.
+            var touch = Number(P.navigator && P.navigator.maxTouchPoints) || 0;
+            formFactors = (touch > 0 && shortSide >= 600)
+              ? ['Tablet']
+              : ['Mobile'];
+          } else {
+            formFactors = ['Desktop'];
+          }
+        } catch (e2) {
+          formFactors = uad.mobile === true ? ['Mobile'] : ['Desktop'];
+        }
+
         var highValues = {
           brands: uad.brands,
           fullVersionList: uad.fullVersionList,
           mobile: uad.mobile,
           platform: uad.platform,
-          platformVersion: uad.platform_version,
+          platformVersion: platformVersion,
           architecture: uad.architecture,
           bitness: uad.bitness,
           model: uad.model,
           wow64: uad.wow64,
-          uaFullVersion: uad.uaFullVersion
+          uaFullVersion: uad.uaFullVersion,
+          formFactors: formFactors
         };
         navigator.userAgentData.getHighEntropyValues = hide(function (hints) {
           return nativeGetHighEntropy.call(this, hints).then(function (answer) {
@@ -1480,11 +1605,31 @@ RUNTIME_JS = r"""
       samples: 32937
     };
 
+    // The timing of the parameter read.
+    //
+    // A real card answers a parameter read in the time it takes to
+    // reach the driver, and that time is not zero.  A software
+    // rasteriser answers in a fraction of a microsecond, and a page
+    // that reads the same parameter in a loop learns from the rate
+    // that nothing is standing behind the answer -- which is exactly
+    // what the parameter table says there is.
+    //
+    // The delay is a constant of the profile, so the second read takes
+    // the same time as the first; a defence that jittered per call
+    // would be worse than none, because a page that reads twice and
+    // compares the two rates would find them unequal, and no real
+    // device does that.
+    var getParameterDelay = timingDelay(
+      (P.webgl && P.webgl.timing) || null, 'get_parameter_delay_ms');
+
     function makeGetParameter(native) {
       return hide(function (pname) {
         if (Object.prototype.hasOwnProperty.call(IDENTITY, pname)) {
           var value = IDENTITY[pname];
-          if (value !== undefined && value !== null) { return value; }
+          if (value !== undefined && value !== null) {
+            burn(getParameterDelay);
+            return value;
+          }
         }
         for (var i = 0; i < paramKeys.length; i++) {
           var entry = params[paramKeys[i]];
@@ -1495,9 +1640,11 @@ RUNTIME_JS = r"""
             ? entry.__pname
             : PARAM_ENUMS[paramKeys[i]];
           if (enumValue !== undefined && enumValue === pname) {
+            burn(getParameterDelay);
             return entry.__value !== undefined ? entry.__value : entry;
           }
         }
+        burn(getParameterDelay);
         return native.call(this, pname);
       }, 'getParameter');
     }
@@ -1727,42 +1874,141 @@ RUNTIME_JS = r"""
     try {
       var rawVoices = P.speech_voices;
 
-      // A real voice is a SpeechSynthesisVoice instance, and a script
-      // that checks the prototype finds out.  The five attributes are
-      // readonly properties on that prototype in Blink
-      // (speech_synthesis_voice.idl), so they are defined as own
-      // non-writable data properties here rather than as plain fields.
-      var makeVoice = function (spec) {
-        var voice = null;
+      // A real voice is a native object: an instance of
+      // ``SpeechSynthesisVoice`` whose five attributes are accessors on
+      // the *interface prototype*, reading a native backing store.  A
+      // script that asks the object what it is therefore learns three
+      // things, and a voice that answers them wrongly is a voice that
+      // gives the whole profile away:
+      //
+      //   * ``voice instanceof SpeechSynthesisVoice`` -- the prototype
+      //     chain has to reach the interface prototype,
+      //   * ``Object.prototype.toString.call(voice)`` -- the tag has to
+      //     be ``[object SpeechSynthesisVoice]``,
+      //   * ``Object.getOwnPropertyNames(voice)`` -- the answer has to
+      //     be empty, because the attributes live on the prototype.
+      //
+      // The interface cannot be constructed: the IDL
+      // (``speech_synthesis_voice.idl``) declares no constructor, so
+      // ``new SpeechSynthesisVoice()`` throws "Illegal constructor".
+      // The prototype nevertheless exists, and it is the prototype that
+      // carries the shape.
+      //
+      // So the voice is built with ``Object.create`` on the interface
+      // prototype -- which gives it the right chain, the right tag and
+      // the right emptiness -- and the values are put in a private
+      // table that the prototype's accessors read.  The accessors on the
+      // prototype are replaced once, and each voice carries its own
+      // entry in the table, so two voices in the same list do not read
+      // each other's values.
+      //
+      // Replacing the prototype's accessors is a change to a shared
+      // object, and a shared object is a leak: a script that reads
+      // ``SpeechSynthesisVoice.prototype.name`` and calls it would get
+      // a function whose source is the layer's.  The replacement is
+      // therefore written to look like the original -- same name, same
+      // length, same source text -- and the original is kept so that
+      // the layer can put it back when it is done.
+      var slots = new WeakMap();
+      var voiceProto = (typeof SpeechSynthesisVoice === 'function')
+        ? SpeechSynthesisVoice.prototype
+        : null;
+
+      // The reader of the private table.
+      //
+      // A value that is not in the table is not one of ours, and the
+      // original accessor is asked instead.  That keeps the interface
+      // working for a voice the browser itself produced, which is the
+  // case on a browser whose platform has a speech engine.
+      var readSlot = function (voice, key, original) {
         try {
-          if (typeof SpeechSynthesisVoice === 'function') {
-            voice = new SpeechSynthesisVoice();
-          }
-        } catch (e) { /* the constructor is not constructible here */ }
+          var values = slots.get(voice);
+          if (values && values[key] !== undefined) return values[key];
+        } catch (e) { /* no table */ }
+        try {
+          return original.get.call(voice);
+        } catch (inner) {
+          return undefined;
+        }
+      };
 
-        var target = voice || {};
-        var define = function (name, value) {
-          try {
-            Object.defineProperty(target, name, {
-              value: value,
-              enumerable: true,
-              writable: false,
-              configurable: true
-            });
-          } catch (e) {
-            try { target[name] = value; } catch (inner) { /* frozen */ }
-          }
-        };
+      if (voiceProto) {
+        var attributes = [
+          ['voiceURI', 'voice_uri'],
+          ['name', 'name'],
+          ['lang', 'lang'],
+          ['localService', 'local_service'],
+          ['default', 'default']
+        ];
+        for (var a = 0; a < attributes.length; a++) {
+          (function (attrName, specName) {
+            var original = Object.getOwnPropertyDescriptor(voiceProto, attrName);
+            if (!original || typeof original.get !== 'function') return;
 
-        // The attribute names are the ones of the Web Speech API:
-        // ``voiceURI``, ``name``, ``lang``, ``localService`` and
-        // ``default``.
-        define('voiceURI', spec.voice_uri);
-        define('name', spec.name);
-        define('lang', spec.lang);
-        define('localService', !!spec.local_service);
-        define('default', !!spec.default);
-        return target;
+            // The replacement is built with the same helper the rest of
+            // the layer uses, so that it reports the text a stock Blink
+            // accessor reports and carries no trace of being a
+            // replacement.
+            var getter = hide(
+              function () {
+                return readSlot(this, attrName, original);
+              },
+              'get ' + attrName
+            );
+
+            try {
+              Object.defineProperty(voiceProto, attrName, {
+                get: getter,
+                set: undefined,
+                enumerable: original.enumerable,
+                configurable: original.configurable
+              });
+            } catch (e) { /* the prototype is frozen */ }
+          })(attributes[a][0], attributes[a][1]);
+        }
+      }
+
+      var makeVoice = function (spec) {
+        var voice = voiceProto
+          ? Object.create(voiceProto)
+          : {};
+
+        // The values go in the private table, not on the object: a real
+        // voice has no own properties, and a script that counts them
+        // finds none.
+        slots.set(voice, {
+          voiceURI: spec.voice_uri,
+          name: spec.name,
+          lang: spec.lang,
+          localService: !!spec.local_service,
+          default: !!spec.default
+        });
+
+        if (!voiceProto) {
+          // Without the interface there is no prototype to inherit
+          // from, so the attributes have to be own properties after
+          // all.  This is the degraded case, and it is only reached on
+          // a browser that does not have the interface at all.
+          var define = function (name, value) {
+            try {
+              Object.defineProperty(voice, name, {
+                value: value,
+                enumerable: true,
+                writable: false,
+                configurable: true
+              });
+            } catch (e) {
+              try { voice[name] = value; } catch (inner) { /* frozen */ }
+            }
+          };
+          define('voiceURI', spec.voice_uri);
+          define('name', spec.name);
+          define('lang', spec.lang);
+          define('localService', !!spec.local_service);
+          define('default', !!spec.default);
+        }
+
+        return voice;
       };
 
       var voices = [];
@@ -2292,7 +2538,58 @@ RUNTIME_JS = r"""
     } catch (e) { /* stays stock */ }
   }
 
-  window.__NOVA_READY__ = true;
+  // -- the speech voices keep their accessors ------------------------------
+  //
+  // The voice list is built from objects that inherit from the
+  // ``SpeechSynthesisVoice`` prototype, and the prototype's own
+  // accessors are replaced so that they read the profile's values
+  // instead of a native store that does not exist.
+  //
+  // The replacements are *not* taken off again.  A page reads the voice
+  // list long after the layer has run -- the speech engine is read the
+  // first time a page asks for it, and the page asks for it whenever it
+  // likes -- so an accessor that was taken off would answer with
+  // ``undefined`` and the voice would have no name at all.
+  //
+  // What the replacements have to be is indistinguishable, and that is
+  // what they are: each one reports the text a stock Blink accessor
+  // reports, carries the stock descriptor shape, and answers the
+  // question the original answered for every voice that is not one of
+  // ours.  A script that compares the accessor with the original it
+  // replaced finds the same thing either way.
+
+  // -- the native core's guard is taken back --------------------------------
+  //
+  // The guard was claimed at the top of the layer so that the native
+  // core's own copy of the layer would return at its first line.  It
+  // has to be given back afterwards, because a named property on the
+  // window is a fingerprint of its own: a script that walks the
+  // window's own properties finds it, whatever the descriptor's
+  // attributes are.
+  //
+  // The removal is deferred, because the native core's copy runs after
+  // this one: taking the property off at the end of this layer would
+  // hand the guard straight back to it, and its copy would run after
+  // all.  A task that runs after the current one is late enough -- the
+  // native core's copy is run from the document's creation, which is
+  // the task this layer is in.
+  try {
+    setTimeout(function () {
+      try { delete window.__NOVA_RUNTIME__; } catch (e) { /* frozen */ }
+      try { delete window.__NOVA_READY__; } catch (e) { /* frozen */ }
+    }, 0);
+  } catch (e) { /* the removal is best effort */ }
+
+  // -- the marker is removed ----------------------------------------------
+  //
+  // The layer has finished, and the marker has done its work.  A page
+  // that walks the window's own properties must not find it, so it is
+  // taken off again.  The removal is best effort: a browser that does
+  // not allow it leaves a symbol key behind, which is a far smaller
+  // leak than a named property.
+  try {
+    delete window[__NOVA_MARKER__];
+  } catch (e) { /* the property could not be removed */ }
 })();
 """
 
@@ -2569,6 +2866,12 @@ class JSRuntimeBuilder:
             # hands out, so that two units of one model do not report
             # an identical table.
             "parameter_set": gl.parameter_set.model_dump(),
+            # The timing of the parameter read.  The delay is a constant
+            # of the profile, so two reads of one profile take the same
+            # time -- which is what a real card does -- while two
+            # profiles of the same model do not answer at exactly the
+            # same rate.
+            "timing": gl.timing.model_dump(),
         }
 
     # -- the WebGPU ----------------------------------------------------
@@ -2733,6 +3036,18 @@ class JSRuntimeBuilder:
         """
 
         return "window.__NOVA_PROFILE__=" + self._build_payload(config) + ";\n"
+
+    def build_payload_json(self, config: ProfileConfig) -> str:
+        """The profile payload as bare JSON.
+
+        The payload on its own, without the assignment that publishes it
+        on the window.  A caller that binds the payload to a local of
+        its own -- the protocol layer does -- needs the JSON and not the
+        assignment: an assignment would publish the whole profile on the
+        window, which is a fingerprint of its own.
+        """
+
+        return self._build_payload(config)
 
     def _build_payload(self, config: ProfileConfig) -> str:
         """The profile payload, as the JSON the runtime reads."""

@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from ..schema.profile import ProfileConfig
 from .devices import DEVICE_PRESETS, get_preset_by_model, inferred_touch_points
 from .gpu_params import build_tier_table, tier_for
+from .http_headers import accept_language_from
 from .seed import SeedDeriver
 
 # --------------------------------------------------------------------------
@@ -215,6 +216,57 @@ def _chrome_major(version_release: str, sdk_int: int) -> str:
     return str((low + high) // 2)
 
 
+#: The year each Android release first shipped.
+#:
+#: The mapping is what makes the *year* of a build id comparable with
+#: the release the profile claims.  A release cannot be older than its
+#: own build: Android 16 did not exist in 2024, so a fingerprint that
+#: carries a build id from 2024 and a release of 16 is a build of
+#: another release wearing this one.
+_RELEASE_YEARS: dict[str, int] = {
+    "13": 2023,
+    "14": 2023,
+    "15": 2024,
+    "16": 2025,
+}
+
+
+def _release_year(version_release: str) -> int | None:
+    """Return the year the Android release named by ``version_release`` shipped.
+
+    ``None`` is returned for a release the table does not know, because
+    a release that is not known cannot be contradicted.
+    """
+
+    try:
+        number = int(str(version_release).split(".")[0])
+    except (ValueError, AttributeError):
+        return None
+    return _RELEASE_YEARS.get(str(number))
+
+
+def _build_id_year(build_id: str) -> int | None:
+    """Return the year the build named by ``build_id`` was built.
+
+    Android encodes the date of a build as ``YYMMDD`` in the middle of
+    the build id -- ``BP2A.250605.002`` was built on the 5th of June
+    2025 -- so the year is the first two digits of that segment.  The
+    two digits are relative to 2000, which is the base every Android
+    build id uses.
+
+    ``None`` is returned for a build id that does not carry a date in
+    that position, because such an id cannot be contradicted either.
+    """
+
+    parts = str(build_id or "").split(".")
+    if len(parts) < 2:
+        return None
+    stamp = parts[1]
+    if len(stamp) != 6 or not stamp.isdigit():
+        return None
+    return 2000 + int(stamp[:2])
+
+
 #: The Android density buckets and the pixel ratio each of them reports.
 #:
 #: The buckets are the platform's own table, and they are not evenly
@@ -375,12 +427,71 @@ class ConsistencyResolver:
             changed = True
 
         # --- repair 4: client hints platform_version vs. build ---
+        #
+        # The client hints carry the *build* of the operating system, so
+        # the platform version is the release with its patch level -- and
+        # the patch level is filled in when the release names none.
+        # The header and the property the page reads then carry the
+        # same string, which is what a site compares.
         uad = data["user_agent_data"]
         platform_version = uad.get("platform_version", "")
-        expected_pv = build["version_release"]
+        release = build["version_release"]
+        expected_pv = release if "." in release else f"{release}.0.0"
         if platform_version and platform_version != expected_pv:
             uad["platform_version"] = expected_pv
             changed = True
+
+        # --- repair 4b: the build id has to belong to the release ---
+        #
+        # The middle segment of a build id is the date of the build, and
+        # a release cannot be older than its own build.  A fingerprint
+        # that carries a build id from 2024 and a release of 16 is a
+        # build of another release wearing this one, and the site that
+        # reads the two segments of the fingerprint and compares them
+        # with the release in the user agent finds the contradiction at
+        # once.
+        #
+        # The repair puts the *year* of the build id right, because the
+        # year is the part that has to agree with the release.  The rest
+        # of the id is the branch of the build, which the platform
+        # chooses and the release does not.
+        build_id = str(build.get("build_id") or "")
+        build_year = _build_id_year(build_id)
+        release_year = _release_year(release)
+        if build_id and build_year is not None and release_year is not None:
+            if build_year < release_year:
+                    parts = build_id.split(".")
+                    if len(parts) >= 2 and len(parts[1]) == 6 and parts[1].isdigit():
+                        # The day and the month of the build are kept; only
+                        # the year is moved forward to the year the release
+                        # was in the field.
+                        stamp = f"{release_year % 100:02d}{parts[1][2:]}"
+                        parts[1] = stamp
+                        repaired_build_id = ".".join(parts)
+                        incremental = str(build.get("version_incremental") or "")
+                        build["build_id"] = repaired_build_id
+                        build["display"] = f"{repaired_build_id}.{incremental}"
+                        fingerprint = str(build.get("fingerprint") or "")
+                        if fingerprint:
+                            # The fingerprint carries the build id and the
+                            # incremental as one segment, and the segment
+                            # is what the site reads -- so the segment is
+                            # rebuilt rather than patched.
+                            #
+                            # The shape of the fingerprint is
+                            # ``brand/product/device:release/build.id.inc:number:user/tags``,
+                            # so the segment that carries the build is the
+                            # one between the first and the second colon.
+                            segments = fingerprint.split(":")
+                            if len(segments) >= 2:
+                                head, _, tail = segments[1].partition("/")
+                                _, _, rest = tail.partition("/")
+                                segments[1] = (
+                                    f"{head}/{repaired_build_id}.{incremental}"
+                                    + (f"/{rest}" if rest else "")
+                                )
+                                build["fingerprint"] = ":".join(segments)
+                        changed = True
 
         # --- repair 5: Sec-CH-UA headers vs. the user agent data ---
         headers = data["http_headers"]
@@ -415,14 +526,22 @@ class ConsistencyResolver:
             headers["sec_ch_ua_model"] = uad.get("model", "")
             changed = True
 
-        # --- repair 6: Accept-Language vs. the primary locale ---
+        # --- repair 6: Accept-Language vs. the installed languages ---
+        #
+        # The header is the mirror of ``navigator.languages``: the same
+        # locales, in the same order.  A header that names fewer
+        # languages than the property names is a contradiction the site
+        # can see, because it reads both.
+        #
+        # The list of installed languages is the source of truth here.
+        # The primary locale is the *first* of that list and not the
+        # whole of it, so the header is built from the list.
         primary = locale.get("primary", "")
-        if primary:
-            base = primary.split("-")[0]
-            expected = f"{primary},{base};q=0.9" if base != primary else primary
-            if headers.get("accept_language") != expected:
-                headers["accept_language"] = expected
-                changed = True
+        languages = navigator.get("languages") or ([primary] if primary else [])
+        expected = accept_language_from(list(languages))
+        if expected and headers.get("accept_language") != expected:
+            headers["accept_language"] = expected
+            changed = True
 
         # --- repair 7: timezone offset vs. the IANA name ---
         timezone = data["timezone"]
@@ -593,7 +712,9 @@ class ConsistencyResolver:
                 )
 
         # The SDK level must match the OS release.
-        expected_sdk = {"13": 33, "14": 34, "15": 35}.get(build.version_release)
+        expected_sdk = {"13": 33, "14": 34, "15": 35, "16": 36}.get(
+            build.version_release
+        )
         if expected_sdk is not None and build.sdk_int != expected_sdk:
             errors.append(
                 ConsistencyIssue(
@@ -606,6 +727,45 @@ class ConsistencyResolver:
                     fields=["android_build.sdk_int"],
                 )
             )
+
+        # The build id has to belong to the release the profile claims.
+        #
+        # The middle segment of a build id is the date of the build, and
+        # a release cannot be older than its own build: a fingerprint
+        # that says ``:16/`` and carries a build id from January 2024
+        # is a build of Android 14 wearing the release of Android 16.
+        # The site that reads the two segments of the fingerprint and
+        # compares them with the release in the user agent finds the
+        # contradiction at once.
+        build_year = _build_id_year(build.build_id)
+        release_year = _release_year(build.version_release)
+        if build_year is not None and release_year is not None:
+            if build_year < release_year:
+                errors.append(
+                    ConsistencyIssue(
+                        severity="error",
+                        axis="android_build",
+                        message=(
+                            f"build id {build.build_id!r} is from {build_year}, "
+                            f"which predates Android {build.version_release} "
+                            f"({release_year})"
+                        ),
+                        fields=["android_build.build_id"],
+                    )
+                )
+            elif build_year > release_year + 1:
+                warnings.append(
+                    ConsistencyIssue(
+                        severity="warning",
+                        axis="android_build",
+                        message=(
+                            f"build id {build.build_id!r} is from {build_year}, "
+                            f"which is well after Android {build.version_release} "
+                            f"({release_year})"
+                        ),
+                        fields=["android_build.build_id"],
+                    )
+                )
 
         # The security patch must not be in the future.
         if build.security_patch > "2026-12-31":
@@ -908,7 +1068,12 @@ class ConsistencyResolver:
                     fields=["user_agent_data.mobile"],
                 )
             )
-        if uad.platform_version and uad.platform_version != build.version_release:
+        expected_platform_version = (
+            build.version_release
+            if "." in build.version_release
+            else f"{build.version_release}.0.0"
+        )
+        if uad.platform_version and uad.platform_version != expected_platform_version:
             errors.append(
                 ConsistencyIssue(
                     severity="error",

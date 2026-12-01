@@ -2200,6 +2200,10 @@ class DevToolsClient:
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         self._reader_task: asyncio.Task[None] | None = None
         self._closed = False
+        #: Called for every CDP event the browser sends.  The handler is
+        #: awaited, so it may issue further commands; a raising handler is
+        #: reported and does not take the reader loop down.
+        self.on_event: Any = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -2240,7 +2244,31 @@ class DevToolsClient:
             if future is not None and not future.done():
                 future.set_result(message)
             return
-        # Events are ignored: the harness only issues request/response pairs.
+        # Events are handed to the optional handler.  The handler is async,
+        # so it is scheduled rather than awaited: the reader loop must keep
+        # draining the socket or the browser will stall.
+        handler = self.on_event
+        if handler is None:
+            return
+        method = message.get("method")
+        if not isinstance(method, str):
+            return
+        try:
+            asyncio.get_running_loop().create_task(
+                self._run_handler(handler, method, message)
+            )
+        except RuntimeError:  # pragma: no cover - no loop, nothing to do
+            pass
+
+    async def _run_handler(self, handler: Any, method: str, message: dict[str, Any]) -> None:
+        try:
+            result = handler(method, message.get("params") or {}, message.get("sessionId"))
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception as exc:  # pragma: no cover - handler errors are not fatal
+            import sys
+
+            print(f"[devtools] event handler failed for {method}: {exc!r}", file=sys.stderr)
 
     def _fail_pending(self, reason: str) -> None:
         for future in list(self._pending.values()):
@@ -2327,17 +2355,31 @@ class DevToolsClient:
         return str(identifier) if identifier is not None else ""
 
     async def evaluate(
-        self, expression: str, *, session_id: str | None = None
+        self,
+        expression: str,
+        *,
+        session_id: str | None = None,
+        frame_id: str | None = None,
     ) -> Any:
-        """Evaluate ``expression`` in the page and return its value."""
+        """Evaluate ``expression`` in the page and return its value.
+
+        ``frame_id`` names the frame the expression runs in.  A page that
+        runs part of its check in a frame is two documents, and the two
+        have to be looked at separately: what one of them reports says
+        nothing about the other.
+        """
+
+        params: dict[str, Any] = {
+            "expression": expression,
+            "awaitPromise": True,
+            "returnByValue": True,
+        }
+        if frame_id:
+            params["contextId"] = frame_id
 
         result = await self.send(
             "Runtime.evaluate",
-            {
-                "expression": expression,
-                "awaitPromise": True,
-                "returnByValue": True,
-            },
+            params,
             session_id=session_id,
         )
         if result.get("exceptionDetails"):
@@ -2451,7 +2493,16 @@ class BrowserNotFoundError(RuntimeError):
 
 
 def find_browser(explicit: str | None = None) -> str:
-    """Locate a Chrome/Chromium/Edge executable.
+    """Locate the browser to measure with.
+
+    The NOVA core is preferred, and it is preferred *first*.  The core
+    is the browser that carries the profile: it serves the client
+    hints, the speech voices, the canvas noise and the rest from the
+    profile's own configuration.  A stock Chromium does not know what
+    ``--nova-config`` means, so a profile served by one reports the
+    host's values for every surface the core owns -- a Windows
+    desktop's speech voices under a claim of being an Android
+    handset, which is exactly the contradiction the sites look for.
 
     The list of known locations is the one the launcher already uses
     (:data:`novaprofile.launcher.launcher.DEFAULT_CHROME_PATHS`); the
@@ -2463,9 +2514,6 @@ def find_browser(explicit: str | None = None) -> str:
     failure is actionable.
     """
 
-    candidates: list[str] = list(DEFAULT_CHROME_PATHS)
-    candidates.extend(_EDGE_PATHS)
-
     if explicit:
         candidate = Path(explicit)
         if candidate.exists():
@@ -2474,6 +2522,18 @@ def find_browser(explicit: str | None = None) -> str:
         if found:
             return found
         raise BrowserNotFoundError(f"browser executable not found: {explicit}")
+
+    # The core first.  A machine that has a built core serves every
+    # profile with it; a machine that has not falls back to the stock
+    # browser, and the JavaScript layer carries the profile there.
+    from ..launcher.launcher import find_core_executable
+
+    core = find_core_executable()
+    if core:
+        return core
+
+    candidates: list[str] = list(DEFAULT_CHROME_PATHS)
+    candidates.extend(_EDGE_PATHS)
 
     for path in candidates:
         if Path(path).exists():

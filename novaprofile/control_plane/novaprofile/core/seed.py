@@ -97,6 +97,14 @@ class Axis(str, Enum):
     #: fleet does not report one identical parameter set on every
     #: machine it was built on.
     GPU_PARAMS = "gpu_params"
+    #: The timing of the WebGL parameter read.
+    #:
+    #: A real card answers a parameter read in the time it takes to
+    #: reach the driver.  This axis carries the per-unit delay of that
+    #: read, so that two units of the same model do not answer at
+    #: exactly the same rate, while the answer of one unit stays the
+    #: same every time it is asked.
+    WEBGL_TIMING = "webgl_timing"
     #: The TLS handshake.
     #:
     #: The ClientHello is the one fingerprint that is produced before any
@@ -134,6 +142,7 @@ DOMAIN_SALTS: dict[Axis, bytes] = {
     Axis.CANVAS_TIMING: b"nova/v1/canvas_timing",
     Axis.FONT_TIMING: b"nova/v1/font_timing",
     Axis.GPU_PARAMS: b"nova/v1/gpu_params",
+    Axis.WEBGL_TIMING: b"nova/v1/webgl_timing",
     Axis.TLS_HANDSHAKE: b"nova/v1/tls_handshake",
 }
 

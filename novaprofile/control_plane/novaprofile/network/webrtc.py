@@ -21,8 +21,11 @@ Flags per ``webrtc.mode``
     ``--force-webrtc-ip-handling-policy=default_public_interface_only``
     plus ``--webrtc-ip-handling-policy=default_public_interface_only``.
 ``proxy_only``
-    ``--force-webrtc-ip-handling-policy=proxy_only``
-    plus ``--webrtc-ip-handling-policy=proxy_only``.
+    ``--force-webrtc-ip-handling-policy=disable_non_proxied_udp``
+    plus ``--webrtc-ip-handling-policy=disable_non_proxied_udp``.  Chromium
+    has no ``proxy_only`` value of its own: the mode means "the browser must
+    not offer an address it reached without the proxy", and the value that
+    says so is ``disable_non_proxied_udp``.
 ``direct``
     ``--force-webrtc-ip-handling-policy=default``
     plus ``--webrtc-ip-handling-policy=default``.  A profile that does not
@@ -36,8 +39,13 @@ addresses), and, when UDP has to be blocked, adds
 ``--force-webrtc-ip-handling-policy=disable_non_proxied_udp``.
 
 A ``relay`` ICE transport policy is expressed with
-``--force-webrtc-ip-handling-policy=relay`` so that only TURN relays (and
-therefore only proxied traffic) are used.
+``--force-webrtc-ip-handling-policy=disable_non_proxied_udp``, which is
+    the strictest value the switch has: it stops the browser from
+    offering an address it reached without the proxy.  The switch has no
+    ``relay`` value of its own -- Chromium ignores a value it does not
+    know and falls back to ``default``, which offers the host's real
+    address -- and only one occurrence of the switch is ever emitted,
+    because Chromium honours the last one.
 """
 
 from __future__ import annotations
@@ -70,11 +78,23 @@ WEBRTC_MODES: Final[tuple[str, ...]] = (
 )
 
 #: Chromium's IP handling policies, keyed by profile mode.
+#: The value of ``--force-webrtc-ip-handling-policy`` for each mode.
+#:
+#: The values are the ones Chromium accepts, and only those:
+#: ``default``, ``default_public_interface_only``,
+#: ``default_public_and_private_interfaces`` and
+#: ``disable_non_proxied_udp``.  Chromium ignores a value it does not
+#: know and falls back to ``default``, which offers the host's real
+#: address -- so a mode that has no value of its own is expressed with
+#: the strictest value that has the same effect.
 _IP_HANDLING_POLICY: Final[dict[str, str]] = {
     "altered": "default_public_interface_only",
     "disabled": "disable_non_proxied_udp",
     "default_public_interface_only": "default_public_interface_only",
-    "proxy_only": "proxy_only",
+    # Chromium has no ``proxy_only`` value.  The mode means "the browser
+    # must not offer an address it reached without the proxy", and the
+    # value that says so is ``disable_non_proxied_udp``.
+    "proxy_only": "disable_non_proxied_udp",
     # A profile without a proxy keeps Chromium's own behaviour: the
     # candidates have to be reachable, exactly as they are on a real
     # handset.  The mDNS obfuscation still hides the local address.
@@ -151,11 +171,23 @@ def build_webrtc_args(cfg: Any) -> list[str]:
 
     if block_udp and mode not in ("disabled", "real"):
         # The profile asked for UDP blocking on top of the mode policy.
-        args.append("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
+        args = _replace_ip_handling_policy(args, "disable_non_proxied_udp")
 
     if transport_policy == "relay":
-        # Only TURN relays are used, so ICE never touches a local interface.
-        args.append("--force-webrtc-ip-handling-policy=relay")
+        # Only TURN relays are used, so ICE never touches a local
+        # interface.
+        #
+        # The relay-only transport is *not* a value of
+        # ``--force-webrtc-ip-handling-policy``: that switch decides
+        # which addresses the browser may offer, and it has no relay
+        # value.  The strictest value it does have is
+        # ``disable_non_proxied_udp``, which is what stops the browser
+        # from offering an address it reached without the proxy.
+        #
+        # The switch is therefore *replaced*, not appended to: Chromium
+        # honours the last occurrence, so appending would undo the
+        # policy above.
+        args = _replace_ip_handling_policy(args, "disable_non_proxied_udp")
 
     if mdns_enabled:
         # Keep Chromium's mDNS hiding active so that the real interface
@@ -174,6 +206,28 @@ def build_webrtc_args(cfg: Any) -> list[str]:
         args.append(f"--enable-features={enabled_features}")
 
     return args
+
+
+def _replace_ip_handling_policy(args: list[str], policy: str) -> list[str]:
+    """Replace the IP handling policy in a list of flags.
+
+    Chromium honours the *last* ``--force-webrtc-ip-handling-policy`` it
+    is given and ignores the earlier ones, so a stricter policy has to
+    *replace* the one that is already there rather than be appended to
+    it.
+    """
+
+    replaced: list[str] = []
+    seen = False
+    for arg in args:
+        if arg.startswith("--force-webrtc-ip-handling-policy="):
+            replaced.append(f"--force-webrtc-ip-handling-policy={policy}")
+            seen = True
+            continue
+        replaced.append(arg)
+    if not seen:
+        replaced.append(f"--force-webrtc-ip-handling-policy={policy}")
+    return replaced
 
 
 class WebRtcGuard:

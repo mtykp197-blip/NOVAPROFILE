@@ -616,14 +616,28 @@ class DeviceIdentityFactory:
         value |= 1 << 63
         return f"{value:016x}"
 
-    def _build_id(self, preset: DevicePreset) -> str:
+    def _build_id(self, preset: DevicePreset, release: str) -> str:
         """The firmware build id of this unit.
 
         The build id encodes the *release* of the firmware (its build date
         and the release branch), so it is a property of the model's release
         train, not of the individual unit.  Two phones of the same model
         bought a month apart really do report the same build id.
+
+        The release is passed in, because the build id belongs to the
+        release: the middle segment of the id is the date of the build,
+        and a build id from January 2024 cannot be a build of Android 16,
+        which did not exist then.  The preset carries the build id of
+        every release it can be found running, and the one of the release
+        that was drawn is the one that is used.  A release that the
+        preset has no build id for falls back to the preset's own build
+        id -- the build of the release the handset shipped with.
         """
+
+        builds = getattr(preset, "release_builds", None) or {}
+        chosen = builds.get(release)
+        if chosen:
+            return chosen
         return preset.build_id
 
     def _version_incremental(self) -> str:
@@ -694,6 +708,15 @@ class DeviceIdentityFactory:
         # the following year".
         offset_days = self._deriver.derive_int(Axis.ANDROID_BUILD, 0, 400, context="patch_offset")
         patched = base + timedelta(days=offset_days)
+
+        # A patch level in the future is a claim about a security update
+        # that has not happened yet, and a site that reads the patch
+        # level against the date it is reading the profile at finds the
+        # claim impossible.  The date is therefore pulled back to today
+        # when the draw overshoots it.
+        today = date.today()
+        if patched > today:
+            patched = today
         return patched.strftime("%Y-%m-%d")
 
     def _bootloader(self, preset: DevicePreset) -> str:
@@ -890,11 +913,16 @@ class DeviceIdentityFactory:
     def build(self, preset: DevicePreset) -> DeviceIdentity:
         """Create the device instance for ``preset`` under this seed."""
 
-        build_id = self._build_id(preset)
+        release, sdk_int = self._release(preset)
+        # The build id is a property of the *release*, not of the unit:
+        # a build id carries the date of the build in its middle segment
+        # and the release branch in its first, so a build id that belongs
+        # to one release cannot be worn by another.  The release is drawn
+        # first for that reason, and the build id is looked up after it.
+        build_id = self._build_id(preset, release)
         incremental = self._version_incremental()
         hardware = self._hardware(preset)
         board = self._board(preset)
-        release, sdk_int = self._release(preset)
         model = self._model(preset)
 
         build = AndroidBuild(

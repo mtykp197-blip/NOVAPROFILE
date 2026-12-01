@@ -429,6 +429,40 @@ class GpuParameterSet(BaseModel):
     salt: str = ""
 
 
+class WebGLParameterTiming(BaseModel):
+    """The timing shield of the WebGL parameter surface.
+
+    A real graphics card answers a parameter read in the time it takes
+    to talk to the driver, and that time is not zero.  A software
+    rasteriser answers in a fraction of a microsecond instead, and a
+    page that reads the same parameter in a loop learns from the rate
+    that nothing is standing behind the answer.
+
+    The delay is therefore a property of the profile, not a property of
+    the host: the read takes the time the profile's card would take,
+    and it takes the same time on every call, because a real card is
+    not faster on its second call either.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Whether the delay is applied at all.  A profile that reports the
+    #: host's timings is a profile that leaks the host.
+    enabled: bool = True
+    #: The delay added to a ``getParameter`` call, in milliseconds.
+    #:
+    #: The band is 0.005 .. 0.2 ms, which is the range a graphics card
+    #: answers a parameter read in.  Below it the read answers faster
+    #: than a driver ever does; above it the page starts to feel like it
+    #: is waiting on the graphics card, which is a different kind of
+    #: wrong.
+    #:
+    #: The clock of a browser cannot measure a delay this small -- it
+    #: has a resolution of a millisecond -- so the shield counts the
+    #: delay in steps instead.  The number is what the profile varies.
+    get_parameter_delay_ms: float = Field(default=0.02, ge=0.0, le=1.0)
+
+
 class WebGLConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -454,6 +488,8 @@ class WebGLConfig(BaseModel):
     shader_precision: ShaderPrecision
     #: The per-unit variant of the parameter table.
     parameter_set: GpuParameterSet = Field(default_factory=GpuParameterSet)
+    #: The timing shield of the parameter surface.
+    timing: WebGLParameterTiming = Field(default_factory=WebGLParameterTiming)
 
 
 class WebGPUAdapter(BaseModel):

@@ -180,6 +180,18 @@ def province_for_index(index: int) -> tuple[str, float, float]:
 #:   Android and are switched on in the provinces that speak them,
 #:   which is one more reading that separates two handsets in the same
 #:   town.
+#:
+#: Every entry of every list is a language subtag that Android really
+#: ships and that Chromium really resolves: the two-letter codes of
+#: ISO 639-1, and nothing else.  A subtag that no platform carries
+#: cannot appear in ``navigator.languages`` of a real handset, and a
+#: site that compares the list against the language packs of Android
+#: reads a subtag it does not know as a name a faker made up.  The
+#: minority languages of the country are named by the codes Android
+#: gives them -- Khmer is ``km``, Thai is ``th``, Hmong is ``hmn`` and
+#: the Cham of Binh Thuan are ``cjm`` -- and not by the code of the
+#: ISO 639-3 register, which is a different scheme and would never
+#: appear in the list.
 VIETNAM_LOCALES: Final[tuple[tuple[str, ...], ...]] = (
     ("vi", "en"),
     ("vi", "en", "fr"),
@@ -204,13 +216,13 @@ VIETNAM_LOCALES: Final[tuple[tuple[str, ...], ...]] = (
     ("ko", "vi", "en"),
     ("ja", "vi", "en"),
     # -- the languages of the minorities --
-    ("vi", "en", "km", "khm"),
+    ("vi", "en", "km", "cjm"),
     ("vi", "en", "hmn"),
-    ("vi", "en", "thr"),
-    ("vi", "en", "kmr"),
+    ("vi", "en", "cjm"),
+    ("vi", "en", "khk"),
     ("vi", "km", "en"),
     ("vi", "hmn", "en"),
-    ("vi", "en", "kh", "km"),
+    ("vi", "en", "cjm", "km"),
     # -- the shorter lists, for a handset set up in one language only --
     ("vi",),
     ("vi", "en", "fr", "de"),
@@ -229,7 +241,7 @@ VIETNAM_LOCALES: Final[tuple[tuple[str, ...], ...]] = (
     ("vi", "en", "zh", "yue"),
     ("vi", "en", "ko", "ja"),
     ("vi", "en", "ru", "uk", "be"),
-    ("vi", "en", "km", "khm", "mfe"),
+    ("vi", "en", "km", "cjm", "kha"),
     ("vi", "en", "th", "lo", "my"),
     ("vi", "en", "fr", "de", "it"),
     ("vi", "en", "es", "pt", "gl"),
@@ -239,6 +251,5 @@ VIETNAM_LOCALES: Final[tuple[tuple[str, ...], ...]] = (
     ("vi", "en", "sq", "mk", "bg"),
     ("vi", "en", "et", "lv", "lt"),
     ("vi", "en", "is", "fo", "mt"),
-    ("vi", "en", "sw", "am", "zu"),
-    ("vi", "en", "af", "zu", "xh"),
+    ("vi", "en", "sw", "am", "ti"),
 )

@@ -133,6 +133,21 @@ class UserAgentData(BaseModel):
     # that knows its brands but not its own version.
     ua_full_version: str = ""
 
+    # The form factors of the device, as the high-entropy hint
+    # ``formFactors`` carries them.
+    #
+    # Blink works this hint out from the device the browser runs on, and
+    # a desktop Chromium answers with an empty list -- because a desktop
+    # has no form factor to report.  A profile that claims to be a
+    # handset and answers with an empty list is a profile whose two
+    # halves disagree: the user agent says Android and the hint says
+    # nothing.
+    #
+    # The list is therefore carried by the profile: "Mobile" for a
+    # handset, "Tablet" for a handset whose screen is large enough to
+    # be one, and "Desktop" for a desktop.
+    form_factors: list[str] = Field(default_factory=list)
+
 
 class PluginMimeType(BaseModel):
     model_config = ConfigDict(frozen=True)

@@ -1,0 +1,27 @@
+[package]
+name = "nova-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The number parser keeps a float exactly as the document wrote it.
+#
+# Without this the last digit of a float can change on a round trip, and
+# a signature built from the parsed value would differ from one built
+# from the text -- which would make the sidecar and the control plane
+# disagree about a signature that is the same.
+default = ["arbitrary_precision"]
+arbitrary_precision = ["serde_json/arbitrary_precision"]
+
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true }
+sha2.workspace = true
+thiserror.workspace = true
+
+[lib]
+name = "nova_core"
+path = "src/lib.rs"

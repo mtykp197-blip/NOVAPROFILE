@@ -183,6 +183,12 @@ DEFAULT_SITES: Final[tuple[CheckSite, ...]] = (
         verdict_selector="#fp-info, .fp-info, table",
         verdict_keyword="",
     ),
+    CheckSite(
+        name="browserscan",
+        url="https://www.browserscan.net/",
+        verdict_selector="#fpScore, .fp-score, #fingerprint",
+        verdict_keyword="",
+    ),
 )
 
 

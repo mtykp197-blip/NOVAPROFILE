@@ -1,0 +1,1569 @@
+{
+ "rows": [
+  {
+   "tag": "TITLE",
+   "cls": "",
+   "text": "Best BrowserScan Fingerprint Detection Tool - Improve your online privacy security | BrowserScan"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._v2yk82{background:var(--background--color--1) url(/dist/banner_bg_tiny.D5W9SIMm.jpg) repeat center top/contain}"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._1y145w{fill:currentColor;overflow:hidden}._1tsebf4{filter:grayscale(100%);filter:gray}"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._1ljejap{border-bottom:1px dotted #fff;color:#fff;text-decoration:none}._1nw5esv{color:var(--warning--color--1)}._1isr68w{border-bottom:1px dotted #fff;opacity:.7}"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._13v2t77{color:var(--primary--color)}"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._1wx4ies{color:var(--text--color--1)}._1fr98s7{word-break:break-word}._i812qu{border-bottom:1px dotted #fff;color:#fff;text-decoration:none}._1wfmiu7{cursor:pointer}"
+  },
+  {
+   "tag": "STYLE",
+   "cls": "",
+   "text": "._zunlnh{border-bottom:1px dotted #fff;color:#fff;text-decoration:none}"
+  },
+  {
+   "tag": "STRONG",
+   "cls": "",
+   "text": "BrowserScan"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Internet Speed Test"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Online speed test"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "DNS Leak Test"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Free DNS Leak Detection"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Port Scanner"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Online scanning of high-risk ports"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "WebRTC leak Test"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "WebRTC IP leak detection"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "IP address lookup"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Free IP address query"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "UserAgent Parse"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Free UserAgent Parser"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "HTTP2/SSL/TLS Test"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Detect http fingerprint information"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Client Hints"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "The successor to User-Agent"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Plugin Detection"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Browser plugin detection"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Bot Detection"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Automated detection of robots/scripts/plugins, etc."
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Canvas Detection"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Canvas fingerprint detection"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Kernel detection"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Check if the kernel and UA match"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "WebGPU Browser Report"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "The successor to WebGL"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Gyroscope Visualizer"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Visualize device orientation"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Time zone detection"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Checking time zone consistency"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Media Devices"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Detecting media devices"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Currency Converter"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Global real-time exchange rate conversion"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Cookie Converter"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Online Cookie Format Converter"
+  },
+  {
+   "tag": "H2",
+   "cls": "_1xfic28",
+   "text": "Get 2FA Code"
+  },
+  {
+   "tag": "P",
+   "cls": "_19kkqib",
+   "text": "Online 2FA Authenticator"
+  },
+  {
+   "tag": "BUTTON",
+   "cls": "_1iwd1tu",
+   "text": "Sign In"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Media Devices"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Kernel detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "UserAgent Parse"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Internet Speed Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "IP address lookup"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Cookie Converter"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Port Scanner"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Bot Detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Plugin Detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Get 2FA Code"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "DNS Leak Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "WebRTC leak Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "HTTP2/SSL/TLS Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Currency Converter"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Client Hints"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "WebGPU Browser Report"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Gyroscope Visualizer"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Time zone detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_4rmh3k",
+   "text": "Password Generator"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "_1kqeo7e",
+   "text": "1.53.94.110"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "ha noi / Vietnam"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Browser:"
+  },
+  {
+   "tag": "A",
+   "cls": "_143gcdw",
+   "text": "Detection"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Platform:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "Android 16"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "IP Time Zone:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "Asia/Ho_Chi_Minh"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Location:"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_19a58y2",
+   "text": "21° 1′ 27.840″ N, 105° 50′ 29.400″ E"
+  },
+  {
+   "tag": "A",
+   "cls": "_143gcdw",
+   "text": "Detection"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "language:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "vi-VN"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Postal Code:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "10000"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "ISP:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "FPT Telecom Company"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Proxy:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "No"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Anonymous:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "_n7lifp",
+   "text": "Sign in first"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_143gcdw",
+   "text": "Sign In"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Blacklist:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "_n7lifp",
+   "text": "Sign in first"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_143gcdw",
+   "text": "Sign In"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "DNS Leak:"
+  },
+  {
+   "tag": "A",
+   "cls": "_143gcdw",
+   "text": "1.53.94.110"
+  },
+  {
+   "tag": "A",
+   "cls": "",
+   "text": "Detection"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1z0v4sv",
+   "text": "Bot Detection:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "No"
+  },
+  {
+   "tag": "A",
+   "cls": "_143gcdw",
+   "text": "Detection"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "_1og91r0",
+   "text": "Browser fingerprint authenticity:"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "70%"
+  },
+  {
+   "tag": "BUTTON",
+   "cls": "_18wmds4",
+   "text": "Unexpand"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "_ycz3s7",
+   "text": "Ad"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_qb44ml",
+   "text": "-10%"
+  },
+  {
+   "tag": "P",
+   "cls": "_1bax2nl",
+   "text": "The language of your webpage does not match the language of the system."
+  },
+  {
+   "tag": "DIV",
+   "cls": "_qb44ml _wio2v8",
+   "text": "-5%"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_qb44ml _wio2v8",
+   "text": "-5%"
+  },
+  {
+   "tag": "P",
+   "cls": "_1bax2nl",
+   "text": "Your Audio is not functioning properly. Your Audio appears to have been modified manually."
+  },
+  {
+   "tag": "DIV",
+   "cls": "_qb44ml _wio2v8",
+   "text": "-5%"
+  },
+  {
+   "tag": "A",
+   "cls": "_13iyro3",
+   "text": "What is a Canvas fingerprint?"
+  },
+  {
+   "tag": "P",
+   "cls": "_1bax2nl",
+   "text": "It seems that your Canvas related functions have been artificially modified."
+  },
+  {
+   "tag": "DIV",
+   "cls": "_qb44ml _wio2v8",
+   "text": "-5%"
+  },
+  {
+   "tag": "A",
+   "cls": "_13iyro3",
+   "text": "How browser spoofing?"
+  },
+  {
+   "tag": "P",
+   "cls": "_1bax2nl",
+   "text": "The browser version set by your browser does not match your actual browser version. It looks like you changed the UserAgent"
+  },
+  {
+   "tag": "H2",
+   "cls": "_uu3han",
+   "text": "What websites see about you"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Internet Speed Test"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Kernel detection"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Bot Detection"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "WebRTC leak Test"
+  },
+  {
+   "tag": "H2",
+   "cls": "",
+   "text": "IP address"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "IP"
+  },
+  {
+   "tag": "A",
+   "cls": "_1ljejap",
+   "text": "1.53.94.110(Vietnam)"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebRTC"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "disabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebRTC STUN"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "disabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "IP Count (7 days)"
+  },
+  {
+   "tag": "SUP",
+   "cls": "_1isr68w",
+   "text": "13:58"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "ISP"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "FPT Telecom Company"
+  },
+  {
+   "tag": "H2",
+   "cls": "",
+   "text": "Location"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Country"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Vietnam"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Region"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "ha noi"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "City"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "hanoi"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Postal Code"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "10000"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Latitude"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "21°1′27.84000″N"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Longitude"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "105°50′29.40000″E"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Geolocation"
+  },
+  {
+   "tag": "A",
+   "cls": "_60f6dm",
+   "text": "Show my location on the Map"
+  },
+  {
+   "tag": "H2",
+   "cls": "",
+   "text": "Hardware"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "visitor ID"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Canvas"
+  },
+  {
+   "tag": "A",
+   "cls": "_i812qu",
+   "text": "B74FC2E0"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebGL"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebGL Report"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Unmasked Vendor"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Google Inc. (ARM)"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Unmasked Renderer"
+  },
+  {
+   "tag": "P",
+   "cls": "_1fr98s7",
+   "text": "Mali-G78 MP20"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Audio"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Client Rects"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebGPU Report"
+  },
+  {
+   "tag": "A",
+   "cls": "_i812qu",
+   "text": "not support"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Screen Resolution"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "1344×2993"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Available Screen Size"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "512×1071"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Color Depth"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "24"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Touch Support"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "5"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Device Memory"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "8"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Hardware Concurrency"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "8"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Media devices"
+  },
+  {
+   "tag": "A",
+   "cls": "_1wx4ies",
+   "text": "Get media device permissions"
+  },
+  {
+   "tag": "H2",
+   "cls": "",
+   "text": "Browser"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Incognito mode"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "No"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Device Model"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "GC3VE"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "OS"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Android 16"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Browser"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Chrome"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Browser Version"
+  },
+  {
+   "tag": "A",
+   "cls": "_zunlnh",
+   "text": "138.0.7151.120"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Header"
+  },
+  {
+   "tag": "A",
+   "cls": "_zunlnh",
+   "text": "Mozilla/5.0 (Linux; Android 16; GC3VE) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "JavaScript"
+  },
+  {
+   "tag": "A",
+   "cls": "_zunlnh",
+   "text": "Mozilla/5.0 (Linux; Android 16; GC3VE) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "PDF Viewer"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "internal-pdf-viewer"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Chrome PDF Viewer"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "internal-pdf-viewer"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Chromium PDF Viewer"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "internal-pdf-viewer"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Microsoft Edge PDF Viewer"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "internal-pdf-viewer"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "WebKit built-in PDF"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "internal-pdf-viewer"
+  },
+  {
+   "tag": "H2",
+   "cls": "",
+   "text": "Software"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Time Zone Based on IP"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "Asia/Ho_Chi_Minh"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Time Zone"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "Asia/Ho_Chi_Minh"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Time From IP"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "Tue Dec 01 2026 21:06:19 GMT+0700"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Time From Javascript"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "Tue Dec 01 2026 21:06:19 GMT+0700 (Giờ Đông Dương)"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Languages"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "vi-VN,vi,en,ru,uk,be"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Accept-Language header"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "vi-VN,vi;q=0.9"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Internationalization API"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "vi-VN"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1f5uews",
+   "text": "Bot Detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "No"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Do Not Track"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "null"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Javascript"
+  },
+  {
+   "tag": "NOSCRIPT",
+   "cls": "",
+   "text": "Disabled"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Enabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Flash"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Disabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "ActiveX"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Disabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Java"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Disabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Cookie"
+  },
+  {
+   "tag": "P",
+   "cls": "",
+   "text": "Enabled"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1f5uews",
+   "text": "Port Scan(Only detect 22,3389)"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "More"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "22,3389"
+  },
+  {
+   "tag": "H3",
+   "cls": "",
+   "text": "Fonts"
+  },
+  {
+   "tag": "H3",
+   "cls": "_1f5uews",
+   "text": "Fonts list"
+  },
+  {
+   "tag": "A",
+   "cls": "_y75f99",
+   "text": "Show all fonts(854)"
+  },
+  {
+   "tag": "LI",
+   "cls": "",
+   "text": "Segoe UI"
+  },
+  {
+   "tag": "LI",
+   "cls": "",
+   "text": "Tahoma"
+  },
+  {
+   "tag": "LI",
+   "cls": "",
+   "text": "Arial"
+  },
+  {
+   "tag": "LI",
+   "cls": "",
+   "text": "Google Sans"
+  },
+  {
+   "tag": "LI",
+   "cls": "",
+   "text": "Helvetica"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "DNS Leak Test"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "HTTP2/SSL/TLS Test"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "IP address lookup"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Port Scanner"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Get 2FA Code"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Cookie Converter"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "UserAgent Parse"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Currency Converter"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_db7umu",
+   "text": "Client Hints"
+  },
+  {
+   "tag": "STRONG",
+   "cls": "",
+   "text": "BrowserScan"
+  },
+  {
+   "tag": "LI",
+   "cls": "_1p1ztba",
+   "text": "More resources"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "blog"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Browser Fingerprint"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Proxies"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Anti-detection Browser"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Affiliate Marketing"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Practical Tutorial"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Practical Tools"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Social Media"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "E-commerce"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Partners"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "More Tools"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Media Devices"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Kernel detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "UserAgent Parse"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Internet Speed Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "IP address lookup"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Cookie Converter"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Port Scanner"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Bot Detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Plugin Detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Get 2FA Code"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "DNS Leak Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "WebRTC leak Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "HTTP2/SSL/TLS Test"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Currency Converter"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Client Hints"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "WebGPU Browser Report"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Gyroscope Visualizer"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Time zone detection"
+  },
+  {
+   "tag": "A",
+   "cls": "_68jmsk",
+   "text": "Password Generator"
+  },
+  {
+   "tag": "A",
+   "cls": "_12ogs7q",
+   "text": "Release Notes"
+  },
+  {
+   "tag": "DIV",
+   "cls": "_1j4crmb",
+   "text": "1.4.1.0"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "Copyright© BrowserScan"
+  },
+  {
+   "tag": "SPAN",
+   "cls": "",
+   "text": "|"
+  },
+  {
+   "tag": "A",
+   "cls": "_9tn5s",
+   "text": "Privacy Policy"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "The public IP address of this machine"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "WebRTC leaked native IP address"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Visitor ID, a unique fingerprint that identifies the user"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "WebGL leverages the device's image processing modules to render unique 3D graphics in the browser"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Gather detailed information about a user's graphics card via WebGL, which can be used to create a unique browser fingerprint"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Graphics driver supplier"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Renderer for graphics driver"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Browser Audio audio fingerprint"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "The index is calculated by calculating the exact pixel position and size of the rectangular bounds of the rendered web page element."
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "WebGPU As an upgraded version of WebGL, the device information collected by WebGPU can be used to create a unique browser fingerprint"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Device resolution"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Available browser window sizes"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Touch screen multi-touch quantity"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Obtain identification information of media devices including cameras, microphones, and speakers"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "UserAgent information carried in the network request header"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "UserAgent information obtained by the browser"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "IP-based time zone"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "IP-based time zone"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "IP based local time"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Browser local time"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Browser language"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Browser language carried in network requests"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Browser interface language"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Indicates whether the browser is controlled by automation"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Websites can scan locally open ports to learn which programs users are running."
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Unique fingerprint created by browser font list"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner",
+   "text": "Partial list of fonts supported by the browser"
+  },
+  {
+   "tag": "style",
+   "cls": {},
+   "text": "#logo_white_2 .cls-1{fill:#fff;}#logo_white_2 .cls-2{fill:url(#logo_white_2_未命名的渐变_8);}"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner tooltip-inner-with-width",
+   "text": "copy"
+  },
+  {
+   "tag": "DIV",
+   "cls": "tooltip-inner tooltip-inner-with-width",
+   "text": "Check again"
+  }
+ ]
+}

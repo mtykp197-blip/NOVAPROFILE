@@ -18,7 +18,7 @@ index dd65e2cdf6..a9ee672f9c 100644
  #include "third_party/perfetto/include/perfetto/tracing/track.h"
  #include "third_party/tflite/buildflags.h"
  #include "tools/v8_context_snapshot/buildflags.h"
-@@ -870,6 +871,28 @@ int ContentMainRunnerImpl::Initialize(ContentMainParams params) {
+@@ -870,6 +871,28 @@
    std::string process_type =
        command_line.GetSwitchValueASCII(switches::kProcessType);
  
@@ -51,7 +51,7 @@ diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
 index e6491bc3a0..2b5293d7a6 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -340,6 +340,7 @@ source_set("browser") {
+@@ -340,6 +340,7 @@
      "//third_party/blink/public/common:preloading_headers",
      "//third_party/blink/public/mojom/webnn",
      "//third_party/blink/public/strings",
@@ -59,7 +59,7 @@ index e6491bc3a0..2b5293d7a6 100644
      "//third_party/boringssl",
      "//third_party/brotli:dec",
      "//third_party/icu",
-@@ -1340,8 +1341,11 @@ source_set("browser") {
+@@ -1340,8 +1341,11 @@
      "navigation_or_document_handle.h",
      "navigation_subresource_loader_params.cc",
      "navigation_subresource_loader_params.h",
@@ -85,7 +85,7 @@ index ce04834fe1..03ac4198b1 100644
  #include "content/browser/preloading/prerender/prerender_host.h"
  #include "content/browser/renderer_host/frame_tree.h"
  #include "content/browser/renderer_host/frame_tree_node.h"
-@@ -712,6 +713,21 @@ void UpdateNavigationRequestClientUaHeadersImpl(
+@@ -712,6 +713,21 @@
      if (!ua_metadata.has_value())
        ua_metadata = delegate->GetUserAgentMetadata();
  
@@ -112,7 +112,7 @@ new file mode 100644
 index 0000000000..949891c2b0
 --- /dev/null
 +++ b/content/browser/nova/nova_client_hints.cc
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,192 @@
 +// NOVA Profile Core -- the client hints the request carries.
 +//
 +// The reasoning behind this file is in nova_client_hints.h.
@@ -209,12 +209,25 @@ index 0000000000..949891c2b0
 +  if (MetadataLoaded()) {
 +    return;
 +  }
-+  MetadataLoaded() = true;
 +
 +  const std::string document = nova::ReadBrowserConfigDocument();
 +  if (document.empty()) {
++    // The document is not there *yet*.
++    //
++    // The browser process reads the profile during its startup and
++    // hands the document over afterwards, but a hook can be reached
++    // before that hand-over happens -- the first navigation of the
++    // first profile is the one that gets there first.  Caching the
++    // empty answer here would leave the browser with its own hints for
++    // the rest of its life, and the profile would announce a Windows
++    // desktop in the client hints while its user agent announces a
++    // handset.  So the empty answer is not cached: the next call asks
++    // again.
 +    return;
 +  }
++
++  // The document is there, and it is the one answer from now on.
++  MetadataLoaded() = true;
 +
 +  std::optional<base::DictValue> root =
 +      base::JSONReader::ReadDict(document, base::JSON_PARSE_RFC);
@@ -259,7 +272,11 @@ index 0000000000..949891c2b0
 +  // of the browser the profile was generated for.
 +  const base::Value* version_value = root->Find("browser_version");
 +  if (version_value && version_value->is_dict()) {
-+    metadata.full_version = ReadStringOrEmpty(version_value->GetDict(), "full");
++    metadata.full_version = ReadStringOrEmpty(version_value->GetDict(), "full_version");
++    if (metadata.full_version.empty()) {
++      metadata.full_version =
++          ReadStringOrEmpty(version_value->GetDict(), "full");
++    }
 +    if (metadata.full_version.empty()) {
 +      metadata.full_version =
 +          ReadStringOrEmpty(version_value->GetDict(), "version");
@@ -613,7 +630,7 @@ index 208cea4f13..0f02643442 100644
  #include "content/browser/gpu/gpu_data_manager_impl.h"
  #include "content/browser/renderer_host/render_process_host_impl.h"
  #include "content/browser/sandboxed_process_launcher_delegate.h"
-@@ -488,6 +490,19 @@ bool UtilityProcessHost::StartProcess() {
+@@ -488,6 +490,19 @@
  #endif
    };
    cmd_line->CopySwitchesFrom(browser_command_line, kSwitchNames);
@@ -637,7 +654,7 @@ diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/render
 index c1e08ec727..0615884a00 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
-@@ -191,6 +191,7 @@ source_set("prerequisites") {
+@@ -191,6 +191,7 @@
      "//third_party/blink/renderer/bindings/core/v8:generated",
      "//third_party/blink/renderer/core/animation:buildflags",
      "//third_party/blink/renderer/core/inspector:generated",
@@ -645,7 +662,7 @@ index c1e08ec727..0615884a00 100644
      "//third_party/blink/renderer/core/probe:generated",
      "//third_party/blink/renderer/platform",
      "//third_party/icu",
-@@ -263,6 +264,12 @@ component("core") {
+@@ -263,6 +264,12 @@
    sources = [
      "core_initializer.cc",
      "core_initializer.h",
@@ -694,7 +711,7 @@ index 83f427c5ec..3015949f4e 100644
  #include "base/feature_list.h"
  #include "build/build_config.h"
  #include "third_party/blink/public/common/features.h"
-@@ -62,11 +64,21 @@ NavigatorBase::NavigatorBase(ExecutionContext* context)
+@@ -62,11 +64,21 @@
      : NavigatorLanguage(context), ExecutionContextClient(context) {}
  
  String NavigatorBase::userAgent() const {
@@ -729,7 +746,7 @@ index 72964f48db..a2fa8ce81c 100644
  #include "third_party/blink/renderer/bindings/core/v8/script_controller.h"
  #include "third_party/blink/renderer/core/dom/document.h"
  #include "third_party/blink/renderer/core/execution_context/navigator_base.h"
-@@ -79,6 +81,10 @@ bool Navigator::cookieEnabled() const {
+@@ -79,6 +81,10 @@
  }
  
  bool Navigator::webdriver() const {
@@ -830,7 +847,7 @@ index 7ff65229bd..51934505ca 100644
  #if BUILDFLAG(IS_MAC)
    // Match Safari and Mozilla on Mac x86.
    return "MacIntel";
-@@ -85,14 +99,23 @@ String NavigatorID::platform() const {
+@@ -85,14 +99,23 @@
  }
  
  String NavigatorID::product() {
@@ -854,7 +871,7 @@ index 7ff65229bd..51934505ca 100644
    // Do not change without good cause. History:
    // https://code.google.com/p/chromium/issues/detail?id=276813
    // https://www.w3.org/Bugs/Public/show_bug.cgi?id=27786
-@@ -102,6 +125,9 @@ String NavigatorID::vendor() const {
+@@ -102,6 +125,9 @@
  }
  
  String NavigatorID::vendorSub() const {
@@ -883,7 +900,7 @@ index a333624eae..b2d7bab717 100644
  namespace blink {
  
  Vector<String> ParseAndSanitize(const String& accept_languages) {
-@@ -33,10 +37,28 @@ NavigatorLanguage::NavigatorLanguage(ExecutionContext* execution_context)
+@@ -33,10 +37,28 @@
      : execution_context_(execution_context) {}
  
  AtomicString NavigatorLanguage::language() {
@@ -925,7 +942,7 @@ index d334ce3951..59845b2126 100644
  #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
  #include "third_party/blink/renderer/core/frame/navigator_ua_data.h"
  #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
-@@ -14,6 +16,37 @@ NavigatorUAData* NavigatorUA::userAgentData() {
+@@ -14,6 +16,53 @@
    NavigatorUAData* ua_data =
        MakeGarbageCollected<NavigatorUAData>(GetUAExecutionContext());
  
@@ -957,6 +974,22 @@ index d334ce3951..59845b2126 100644
 +    ua_data->SetModel(String::FromUtf8(uad.model));
 +    ua_data->SetBitness(String::FromUtf8(uad.bitness));
 +    ua_data->SetWoW64(uad.wow64);
++
++    // The form factor is worked out by Blink from the device the core
++    // runs on, and a desktop Chromium answers with an empty list --
++    // because a desktop has no form factor to report.  A core that
++    // emulates a handset and answers with an empty list is a core
++    // whose two halves disagree: the user agent says Android and the
++    // hint says nothing.  The profile carries the list instead, and
++    // the core serves what the profile says.
++    if (!uad.form_factors.empty()) {
++      Vector<String> form_factors;
++      form_factors.reserve(uad.form_factors.size());
++      for (const std::string& factor : uad.form_factors) {
++        form_factors.push_back(String::FromUtf8(factor));
++      }
++      ua_data->SetFormFactors(form_factors);
++    }
 +    return ua_data;
 +  }
 +
@@ -980,7 +1013,7 @@ index d75832c657..ecadc36e10 100644
  #include "base/numerics/safe_conversions.h"
  #include "base/task/single_thread_task_runner.h"
  #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
-@@ -87,6 +90,9 @@ void NavigatorUAData::SetFormFactors(Vector<String> form_factors) {
+@@ -87,6 +90,9 @@
  }
  
  bool NavigatorUAData::mobile() const {
@@ -990,7 +1023,7 @@ index d75832c657..ecadc36e10 100644
    if (GetExecutionContext()) {
      return is_mobile_;
    }
-@@ -95,6 +101,10 @@ bool NavigatorUAData::mobile() const {
+@@ -95,6 +101,10 @@
  
  const HeapVector<Member<NavigatorUABrandVersion>>& NavigatorUAData::brands()
      const {
@@ -1001,7 +1034,7 @@ index d75832c657..ecadc36e10 100644
    if (GetExecutionContext()) {
      return brand_set_;
    }
-@@ -105,6 +115,13 @@ const HeapVector<Member<NavigatorUABrandVersion>>& NavigatorUAData::brands()
+@@ -105,6 +115,13 @@
  }
  
  const String& NavigatorUAData::platform() const {
@@ -1015,7 +1048,7 @@ index d75832c657..ecadc36e10 100644
    if (GetExecutionContext()) {
      return platform_;
    }
-@@ -142,30 +159,60 @@ ScriptPromise<UADataValues> NavigatorUAData::getHighEntropyValues(
+@@ -142,30 +159,73 @@
    // low-entropy brands, mobile and platform hints should always be included for
    // convenience.
  
@@ -1071,7 +1104,20 @@ index d75832c657..ecadc36e10 100644
 +        } else if (hint == "wow64") {
 +          values->setWow64(uad.wow64);
 +        } else if (hint == "formFactors") {
-+          values->setFormFactors(form_factors_);
++          // The list the profile carries, when it carries one.  The
++          // member of the object is the fallback, because a profile
++          // that names no form factor is served the one the object was
++          // built with.
++          if (!uad.form_factors.empty()) {
++            Vector<String> factors;
++            factors.reserve(uad.form_factors.size());
++            for (const std::string& factor : uad.form_factors) {
++              factors.push_back(String::FromUtf8(factor));
++            }
++            values->setFormFactors(factors);
++          } else {
++            values->setFormFactors(form_factors_);
++          }
 +        }
 +      }
 +    } else {
@@ -3379,7 +3425,7 @@ new file mode 100644
 index 0000000000..2176869639
 --- /dev/null
 +++ b/third_party/blink/renderer/core/nova/nova_core_config.cc
-@@ -0,0 +1,1246 @@
+@@ -0,0 +1,1265 @@
 +// NOVA Profile Core -- configuration parsing (implementation).
 +
 +#include "nova_core_config.h"
@@ -3526,6 +3572,23 @@ index 0000000000..2176869639
 +  }
 +  *out = value->GetBool();
 +  return true;
++}
++
++// The same as ReadStringList, but a field that is not there at all is
++// accepted and leaves the list as it was.
++//
++// A field that is *new* in the configuration has to be optional: a profile
++// written by an older control plane does not carry it, and the core has to
++// serve that profile rather than refuse to start.
++bool ReadStringListOrDefault(const base::DictValue& dict,
++                              const char* key,
++                              std::vector<std::string>* out,
++                              std::string* error) {
++  const base::Value* value = dict.Find(key);
++  if (!value) {
++    return true;
++  }
++  return ReadStringList(dict, key, out, error);
 +}
 +
 +bool ReadStringList(const base::DictValue& dict,
@@ -4207,7 +4270,9 @@ index 0000000000..2176869639
 +         ReadString(dict, "bitness", &out->bitness, error) &&
 +         ReadString(dict, "model", &out->model, error) &&
 +         ReadBool(dict, "wow64", &out->wow64, error) &&
-+         ReadString(dict, "ua_full_version", &out->ua_full_version, error);
++         ReadString(dict, "ua_full_version", &out->ua_full_version, error) &&
++         ReadStringListOrDefault(dict, "form_factors", &out->form_factors,
++                                  error);
 +}
 +
 +bool ParsePermissions(const base::DictValue& dict,
@@ -4631,7 +4696,7 @@ new file mode 100644
 index 0000000000..b978d374c0
 --- /dev/null
 +++ b/third_party/blink/renderer/core/nova/nova_core_config.h
-@@ -0,0 +1,684 @@
+@@ -0,0 +1,694 @@
 +// NOVA Profile Core -- the browser-side fingerprint engine.
 +//
 +// This file defines the configuration structures that the control plane
@@ -5084,6 +5149,16 @@ index 0000000000..b978d374c0
 +  // and a page that reads the hint and the list sees a browser that
 +  // knows its brands but not its own version.
 +  std::string ua_full_version;
++
++  // The form factors of the device, as the high-entropy hint
++  // ``formFactors`` carries them.
++  //
++  // Blink works this hint out from the device it runs on, and a desktop
++  // Chromium answers with an empty list -- because a desktop has no form
++  // factor to report.  A core that emulates a handset and answers with
++  // an empty list is a core whose two halves disagree: the user agent
++  // says Android and the hint says nothing.
++  std::vector<std::string> form_factors;
 +};
 +
 +struct PermissionsConfig {
@@ -8386,7 +8461,7 @@ diff --git a/third_party/blink/renderer/modules/BUILD.gn b/third_party/blink/ren
 index 208d4f9256..009d03070a 100644
 --- a/third_party/blink/renderer/modules/BUILD.gn
 +++ b/third_party/blink/renderer/modules/BUILD.gn
-@@ -212,6 +212,7 @@ component("modules") {
+@@ -212,6 +212,7 @@
      "//net",
      "//third_party/blink/renderer/bindings/modules/v8:generated",
      "//third_party/blink/renderer/core",
