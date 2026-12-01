@@ -81,6 +81,7 @@ sees everything.  The engine now reads the text the document carried.
 | Python against Rust, 6 presets, 10 groups each | 0 differences |
 | BrowserScan, one profile, 8 runs | 7 at 100%, 1 at 95% |
 | BrowserScan, one profile, 8 runs, after the fix | 8 at 100% |
+| BrowserScan, one profile, 6 runs, second proxy, after the fix | 6 at 100% |
 
 The last two rows are the interesting ones.
 
@@ -145,6 +146,34 @@ each of which has its own exit address:
 
 Two exit addresses in two provinces is what a fleet wants: a site that
 clusters on the address sees two devices.
+
+### The rate the site allows
+
+Both addresses were blocked by the end of the session.
+
+BrowserScan does not refuse a request outright: it answers with a page
+that says "Sign In" and nothing else, and the score is not on the page
+because there is no score to show.  A measurement that reads such a
+page reports no score at all, which is what a run of the sweep did
+once the address had been used enough.
+
+The limit was reached after roughly forty visits from one address
+inside forty minutes.  The fleet therefore cannot run its units from
+one address, and cannot run them one after another either.
+
+What a fleet wants is:
+
+* **an address per unit**, or at least an address per small group of
+  units -- the site clusters on the exit address, so two units behind
+  one address are two units of one device to it,
+* **a gap between the units**, measured in minutes rather than
+  seconds, and
+* **more addresses than units**, because an address that has been used
+  heavily is an address the site watches.
+
+This is not a property of the profile.  It is a property of the
+network the fleet runs on, and no amount of work on the fingerprint
+changes it.
 
 ## To build the core
 
