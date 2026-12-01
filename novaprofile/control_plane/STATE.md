@@ -83,7 +83,7 @@ sees everything.  The engine now reads the text the document carried.
 | BrowserScan, one profile, 8 runs, after the fix | 8 at 100% |
 | BrowserScan, one profile, 6 runs, second proxy, after the fix | 6 at 100% |
 
-The last two rows are the interesting ones.
+The last three rows are the interesting ones.
 
 ## The deduction that came and went
 
