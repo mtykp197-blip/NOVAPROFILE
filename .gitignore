@@ -84,6 +84,14 @@ build_log*.txt
 # The scratch files of the probes.
 .spread_*.json
 .ids.txt
+
+# The output of the measurement runs.
+#
+# The scripts under ``novaprofile/control_plane/scripts`` write their
+# findings into a file next to themselves.  The findings are the notes
+# of a session, not a part of the product.
+bs_*.txt
+novaprofile/control_plane/bs_*.txt
 .python_path
 
 # The tests.  The product is the source: the engine, the patch series
