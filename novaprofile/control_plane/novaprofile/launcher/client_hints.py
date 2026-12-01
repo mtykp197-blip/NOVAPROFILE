@@ -193,8 +193,86 @@ def build_sec_ch_ua(brands: list[dict[str, str]]) -> str:
     return ", ".join(parts)
 
 
+def build_client_hint_headers(metadata: dict[str, Any]) -> dict[str, str]:
+    """The client hints of the profile, as the headers that carry them.
+
+    Chromium sends the high-entropy hints -- the platform version, the
+    architecture, the bitness, the model, the full version list -- only
+    after the server has asked for them in its ``Accept-CH`` answer.
+
+    That is a privacy mechanism: the server asks, and the browser says
+    whether it may.  For a profile it is a problem, because the
+    profile's description of the machine has to be the *same* description
+    in every place it appears.
+
+    A request that carries the user agent -- "Android 16" -- and a client
+    hints header that says only "Android" describes two different
+    machines to a site that reads both.  The site reads the user agent
+    as a handset on a particular release of Android, and the hints as a
+    handset whose release nobody said, and the two readings do not
+    agree -- and the site that reads them together concludes that the
+    browser is not what it says it is.
+
+    The server asks for the hints when it wants them, and does not when
+    it does not, so the same profile sends a *different* set of hints
+    from one request to the next.  That is the worst kind of
+    inconsistency: it is invisible in a single sample and visible in a
+    series of them.
+
+    The headers are therefore written on every request.  The privacy
+    mechanism is a rule about what a *browser* may reveal about the
+    machine it runs on; a profile has no machine to reveal, and its
+    description of the device is the whole of what it is.
+
+    The values are the ones the page reads, taken from the metadata the
+    profile's own override carries, so the two halves of the description
+    cannot disagree.
+    """
+
+    if not metadata:
+        return {}
+
+    headers: dict[str, str] = {}
+
+    brands = metadata.get("brands") or []
+    if brands:
+        headers["Sec-CH-UA"] = build_sec_ch_ua(brands)
+
+    mobile = metadata.get("mobile")
+    if mobile is not None:
+        headers["Sec-CH-UA-Mobile"] = "?1" if mobile else "?0"
+
+    platform = str(metadata.get("platform") or "").strip()
+    if platform:
+        headers["Sec-CH-UA-Platform"] = f'"{platform}"'
+
+    # The high-entropy hints.
+    platform_version = str(metadata.get("platformVersion") or "").strip()
+    if platform_version:
+        headers["Sec-CH-UA-Platform-Version"] = platform_version
+    architecture = str(metadata.get("architecture") or "").strip()
+    if architecture:
+        headers["Sec-CH-UA-Arch"] = architecture
+    bitness = str(metadata.get("bitness") or "").strip()
+    if bitness:
+        headers["Sec-CH-UA-Bitness"] = bitness
+    model = str(metadata.get("model") or "").strip()
+    if model:
+        headers["Sec-CH-UA-Model"] = model
+    full_version = str(metadata.get("fullVersion") or "").strip()
+    if full_version:
+        headers["Sec-CH-UA-Full-Version"] = full_version
+
+    full_version_list = metadata.get("fullVersionList") or []
+    if full_version_list:
+        headers["Sec-CH-UA-Full-Version-List"] = build_sec_ch_ua(full_version_list)
+
+    return headers
+
+
 __all__ = [
     "DEFAULT_PLATFORM_VERSION",
+    "build_client_hint_headers",
     "build_sec_ch_ua",
     "build_user_agent_metadata",
 ]

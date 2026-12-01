@@ -249,6 +249,24 @@ class DeviceEmulator:
 
     # -- the session ------------------------------------------------------
 
+    def _extra_headers(self) -> dict[str, str]:
+        """The client hints the network stack has to send.
+
+        The hints are the ones the profile declares, taken from the same
+        metadata the user agent override carries -- so the header and
+        the page read the same numbers, and the two halves of the
+        description cannot disagree.
+
+        Only the hints the profile actually describes are sent: a hint
+        that the profile leaves out stays out, because a profile that
+        names a hint it does not have is describing a browser it is
+        not.
+        """
+
+        from .client_hints import build_client_hint_headers
+
+        return build_client_hint_headers(self.user_agent_metadata)
+
     async def _apply_to_session(self, send: Any, session: str) -> None:
         """Apply the commands to one target."""
 
@@ -295,6 +313,40 @@ class DeviceEmulator:
             await send(
                 "Emulation.setUserAgentOverride",
                 user_agent_params,
+                session=session,
+            )
+
+        # The client hints that the network stack has to send.
+        #
+        # Chromium sends the high-entropy hints -- the platform version,
+        # the architecture, the bitness, the model, the full version
+        # list -- only after the server has asked for them in its
+        # ``Accept-CH`` answer, and the asking is not something a
+        # profile can predict.  The server asks on some requests and not
+        # on others, so the same profile sends a *different* set of hints
+        # from one request to the next.
+        #
+        # A request that carries "Android 16" in the user agent and only
+        # "Android" in the hints describes two different machines to a
+        # site that reads both, and the deduction the site draws from
+        # that is the one it draws from a spoofed browser.  It was worth
+        # five points on the score, and it came and went with the
+        # server's mood.
+        #
+        # The hints are therefore written onto every request here, which
+        # is the one place that reaches the network stack of every
+        # target -- including the ones that appear later, which the
+        # watcher emulates as they do.
+        extra_headers = self._extra_headers()
+        if extra_headers:
+            # The domain has to be on before the headers are set: the
+            # protocol answers ``setExtraHTTPHeaders`` with an error
+            # when the network domain was never enabled, and the error
+            # is swallowed with the rest of the emulation.
+            await send("Network.enable", session=session)
+            await send(
+                "Network.setExtraHTTPHeaders",
+                {"headers": extra_headers},
                 session=session,
             )
 
